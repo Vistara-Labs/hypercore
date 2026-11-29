@@ -1,12 +1,26 @@
-# Vistara Hypercore
+<div align="center">
 
-Open-source, self-hosted microVM computers for AI agents. Each agent gets its own Firecracker microVM, handed out in about 6 ms from a warm pool.
+# Hypercore
 
-## What you get
+**Give every AI agent its own computer. In 6 ms.**
 
-- **Hardware isolation.** Every agent runs in its own Firecracker microVM behind a host nftables policy that drops guest traffic to cloud metadata, the host and other guests by default.
-- **Millisecond spawn.** `hypercore warm serve` keeps microVMs restored and running, so `POST /v1/vms` leases one instead of booting it.
-- **A small API.** `/v1` over HTTP and gRPC (create, exec, streamed exec, files, delete), with [Python](sdk/python) and [TypeScript](sdk/typescript) clients.
+Open-source, self-hosted Firecracker microVMs for AI agents. Each agent gets its own kernel, disk and network.
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Vistara-Labs/hypercore/check.yml?branch=main&label=CI)](https://github.com/Vistara-Labs/hypercore/actions/workflows/check.yml)
+[![GitHub stars](https://img.shields.io/github/stars/Vistara-Labs/hypercore?style=flat)](https://github.com/Vistara-Labs/hypercore/stargazers)
+
+[Quickstart](#quickstart-v1) | [Benchmarks](docs/benchmarks.md) | [Live demo](demos/live-swarm/README.md) | [API](docs/runtime-api.md)
+
+</div>
+
+https://github.com/user-attachments/assets/4c4a0b6d-b549-4f61-b3bc-cc055de6d83b
+
+## Why
+
+- **Its own kernel, not a shared one.** A container shares the host kernel with every other container; each Hypercore agent boots its own Linux kernel inside a Firecracker microVM, so no agent shares a kernel with the host or with another agent.
+- **About 6 ms per computer.** `hypercore warm serve` keeps microVMs restored and running, so `POST /v1/vms` hands one out from a warm pool instead of booting it.
+- **Blocked by default.** A host nftables policy drops guest traffic to cloud metadata, the host and other agents unless you allow it.
 
 ## 100 agents, live
 
