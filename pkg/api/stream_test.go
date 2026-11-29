@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -22,6 +23,20 @@ type streamStub struct {
 	innerStub
 	chunks []string
 	sent   chan int
+}
+
+// deadlineStub reports how long the request context leaves for the exec.
+type deadlineStub struct {
+	innerStub
+	seen func(time.Duration)
+}
+
+func (s *deadlineStub) ExecStream(ctx context.Context, _ string, _ []string, w io.Writer) (uint32, []byte, error) {
+	if d, ok := ctx.Deadline(); ok {
+		s.seen(time.Until(d))
+	}
+	_, err := io.WriteString(w, "ok\n")
+	return 0, nil, err
 }
 
 func (s *streamStub) ExecStream(_ context.Context, id string, _ []string, w io.Writer) (uint32, []byte, error) {
@@ -104,6 +119,20 @@ func TestExecStreamUnsupportedAndInvalid(t *testing.T) {
 	}
 	if _, _, err := s.ExecStream(context.Background(), &pb.Command{Id: streamID}, io.Discard); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("empty argv: %v", err)
+	}
+}
+
+// A streamed exec may outlive the ordinary request timeout; other requests may not.
+func TestStreamedExecGetsLongerDeadline(t *testing.T) {
+	token := randomToken(t)
+	var got time.Duration
+	back := &deadlineStub{seen: func(d time.Duration) { got = d }}
+	srv := httptest.NewServer(Handler(&Service{Backend: back}, token))
+	defer srv.Close()
+	resp := postStream(t, srv.URL, token)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || got < requestTimeout || got > streamTimeout {
+		t.Fatalf("status %d, stream deadline %s", resp.StatusCode, got)
 	}
 }
 

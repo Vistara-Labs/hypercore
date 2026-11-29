@@ -24,6 +24,10 @@ import (
 
 const requestTimeout = 2 * time.Minute
 
+// streamTimeout bounds a streamed exec, which carries long commands such as a
+// test shard. Other requests keep requestTimeout.
+const streamTimeout = 60 * time.Minute
+
 func matches(header, token string) bool {
 	return token != "" && subtle.ConstantTimeCompare([]byte(header), []byte("Bearer "+token)) == 1
 }
@@ -236,7 +240,13 @@ func Handler(s *Service, token string) http.Handler {
 			httpError(w, status.Error(codes.Unauthenticated, "authentication required"))
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+		limit := requestTimeout
+		if r.Method == http.MethodPost && r.URL.Query().Get("stream") == "1" && strings.HasSuffix(r.URL.Path, "/exec") {
+			limit = streamTimeout
+			// The server's write timeout covers ordinary requests; extend it for this response only.
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(streamTimeout + 5*time.Second))
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
 		mux.ServeHTTP(w, r.WithContext(ctx))
 	})
