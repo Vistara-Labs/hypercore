@@ -67,8 +67,8 @@ for (const t = Date.now(); Date.now() - t < 120000;) {
   if (await phase() === "done") break;
   await sleep(40);
 }
-await sleep(1000);                   // hold the final HUD
-shots.push(await shot("3-final-hud"));
+await sleep(1500);                   // hold the final frame: all-green wall, test count, INTACT peer
+shots.push(await shot("3-final-state"));
 await send("Page.stopScreencast");
 const state = await ev(`({ agents: window.__swarm.agents(), hud: window.__swarm.hud(), beats: window.__swarm.beats(), parity: window.__swarm.parity(),
   iso: window.__swarm.iso(), rows: [...document.querySelectorAll('.row')].map(r => [r.querySelector('.rk').firstChild.textContent, r.querySelector('.rv').textContent]) })`);
@@ -77,6 +77,7 @@ const inv = await ev(`fetch('/v1/vms', { headers: { 'X-Swarm': '1' } }).then(r =
 const sh = state.agents.filter(a => a.shard != null), sp = state.agents.filter(a => a.spawn != null).map(a => a.spawn).sort((x, y) => x - y);
 const verdicts = Object.fromEntries(state.rows);
 const checks = {
+  "tests climbing within 1.5 s of the click": state.beats.first_pass != null && state.beats.first_pass <= 1.5,
   "every machine created": state.agents.every(a => a.spawn != null),
   "every shard passed": sh.every(a => a.result && a.result.ok),
   "parity: union of guest results = host reference": !!(state.parity && state.parity.ok),

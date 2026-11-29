@@ -109,8 +109,12 @@ for (const [n, reps] of [[20, 1], [48, 1], [20, 5]]) {
     const issues = (await ev(AUDIT)).map(x => "launch: " + x); saved.push(await shot(`${tag}-0-launch.png`));
     const opening = await ev(`({ goal: document.getElementById('goal').textContent, slots: [...document.querySelectorAll('.slot')].filter(e => getComputedStyle(e).opacity !== '0').length,
       hud: [...document.querySelectorAll('.metric,.pill')].filter(e => getComputedStyle(e).visibility !== 'hidden').length })`);
+    await ev(`(() => { const seen = window.__seen = { stamp: 0, probed: 0, sub: "" }; window.__seen.sub = document.getElementById("s-tests").textContent;
+      new MutationObserver(() => { if (document.querySelector(".spot .stamp")) seen.stamp = 1; if (document.querySelector(".tile.peer.probed")) seen.probed = 1; })
+        .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] }); })()`);
     const t0 = Date.now();
     key(" ");
+    await sleep(150); const sub = await ev(`document.getElementById("s-tests").textContent`);
     await waitPhase(["done"], 60000); await sleep(900);   // let the land/done glows settle
     issues.push(...(await ev(AUDIT)).map(x => "done: " + x)); saved.push(await shot(`${tag}-1-final.png`));
     const st = await view();
@@ -119,7 +123,7 @@ for (const [n, reps] of [[20, 1], [48, 1], [20, 5]]) {
     key("x"); await waitPhase(["ready"], 60000); await sleep(300);
     const inv = await S.inventory();
     const checks = {
-      "opening: goal line only, blank wall, HUD hidden": opening.goal === `Run Go's test suite${reps > 1 ? ` ${reps}×` : ""}. ${N} agents. One click.` && opening.slots === 0 && opening.hud === 0,
+      "opening: goal line only, blank wall, HUD hidden": opening.goal === `${N} agents. ${(N * 11).toLocaleString("en-US")} real Go tests. Each in its own computer.` && opening.slots === 0 && opening.hud === 0,
       "every shard PASS": st.passTiles === N && st.failTiles === 0,
       "TESTS PASSED = all PASS results": st.hud.tests === (N * 11).toLocaleString("en-US"),
       "parity shown as matching host": !!(st.parity && st.parity.ok) && /match host/.test(st.hud.tests_sub),
@@ -127,6 +131,9 @@ for (const [n, reps] of [[20, 1], [48, 1], [20, 5]]) {
         && st.rows["PEER VM"] === "ISOLATED" && st.rows["OWN DISK"] === "WIPED",
       "rogue vaporized, panel collapsed to a chip, peer INTACT, isolation INTACT": st.rogueDead && st.peer === "INTACT" && st.iso === "intact",
       "parity checked per suite run": !!st.parity && (st.parity.runs || 1) === reps && st.parity.matched === N * 12,
+      "header: N Go tests · P packages": sub === `${(N * 11).toLocaleString("en-US")} Go tests · ${n} packages`,
+      "rogue stamped DESTROYED, peer flashed while probed": (await ev("window.__seen")).stamp === 1 && (await ev("window.__seen")).probed === 1,
+      "wall widened back after the rogue left": await ev(`!document.getElementById("stage").classList.contains("rogue")`),
       "MACHINES = n + 1 after the rogue is gone": st.hud.machines === String(N + 1),
       "HUD spawn = median of measured spawns": st.hud.spawn === fmt(med),
       "inventory empty after reset": inv.length === 0,

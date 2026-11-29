@@ -58,6 +58,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
 .tile.on::after{content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;animation:glow .9s ease-out var(--d,0ms) both}
 @keyframes glow{0%{box-shadow:0 0 0 0 rgba(125,249,255,0),inset 0 0 0 rgba(125,249,255,0)}12%{box-shadow:0 0 0 0 rgba(125,249,255,.95),inset 0 0 40px rgba(125,249,255,.5)}100%{box-shadow:0 0 0 14px rgba(125,249,255,0),inset 0 0 0 rgba(125,249,255,0)}}
 .tile.run{border-color:rgba(125,249,255,.55)}
+/* passing: the guest has printed its first PASS lines; the tile greens up while its shard is still running */
+.tile.run.going{border-color:var(--ok-line);background:linear-gradient(180deg,rgba(43,255,136,.11),rgba(43,255,136,.03)),var(--tile)}
+.tile.run.going .ct{color:var(--ok)} .tile.run.going .bar i{background:var(--ok)}
 .tile.pass{border-color:var(--ok);background:linear-gradient(180deg,rgba(43,255,136,.20),rgba(43,255,136,.07)),var(--tile)}
 .tile.pass::before{content:"";position:absolute;inset:-2px;border-radius:10px;pointer-events:none;animation:done .8s ease-out forwards}
 @keyframes done{0%{box-shadow:0 0 0 0 rgba(43,255,136,.95),inset 0 0 50px rgba(43,255,136,.55)}100%{box-shadow:0 0 0 16px rgba(43,255,136,0),inset 0 0 0 rgba(43,255,136,0)}}
@@ -98,6 +101,17 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
 .tile.peer.intact{border-color:var(--ok);background:linear-gradient(180deg,rgba(43,255,136,.20),rgba(43,255,136,.07)),var(--tile);--eye:#2BFF88;--txt:#2BFF88;--scr:#062E1C}
 .tile.peer.intact .ct,.tile.peer.intact .pl{color:var(--ok)}
 .tile.peer.intact::before{content:"";position:absolute;inset:-2px;border-radius:10px;pointer-events:none;animation:done .8s ease-out forwards}
+/* the peer is a 2x2 tile so its verdict reads at phone size; it flashes red while the rogue probes it */
+.slot.peer-slot{grid-column:span 2;grid-row:span 2}
+.tile.peer{container-type:size}
+.tile.peer .ct{font-size:min(13cqw,22cqh)}
+.tile.peer.probed{border-color:var(--bad);animation:probed .32s steps(1) infinite}
+@keyframes probed{0%{background:linear-gradient(180deg,rgba(255,31,75,.55),rgba(255,31,75,.25)),var(--tile);box-shadow:0 0 34px rgba(255,31,75,.8)}50%{background:linear-gradient(180deg,rgba(255,31,75,.18),rgba(255,31,75,.06)),var(--tile);box-shadow:none}}
+.tile.peer.intact .ct{font-size:min(23cqw,52cqh);letter-spacing:.02em;line-height:1;text-shadow:0 0 18px rgba(43,255,136,.85)}
+.tile.peer.intact .bot{display:none}
+.tile.peer.intact .body{justify-content:center}
+.tile.peer.intact{border-width:3px;animation:intact 1.1s ease-in-out infinite alternate}
+@keyframes intact{from{box-shadow:0 0 0 0 rgba(43,255,136,.35),inset 0 0 24px rgba(43,255,136,.25)}to{box-shadow:0 0 34px 6px rgba(43,255,136,.75),inset 0 0 60px rgba(43,255,136,.45);filter:brightness(1.25)}}
 /* pixel agent (inline SVG): types while its shard runs, lights up and hops on PASS */
 .bot{display:block;shape-rendering:crispEdges;image-rendering:pixelated;aspect-ratio:24/16}
 .bot .a,.bot .h{fill:var(--shell)} .bot .v{fill:var(--visor)} .bot .e,.bot .n{fill:var(--eye)} .bot .m{fill:var(--mon)}
@@ -123,6 +137,14 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
   transform:translateX(calc(100% + 40px));opacity:0;transition:transform .35s cubic-bezier(.2,.9,.2,1),opacity .3s;
   --shell:#FF1F4B;--visor:#2A0610;--eye:#FFE4E6;--scr:#2A0610;--txt:#FF5C7A;--mon:#8F1D2E;--desk:#4A1D27;--key:#8F1D2E}
 .spot.open{transform:none;opacity:1}
+.spot.fade{opacity:0;transition:opacity .5s ease}
+.stamp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:7}
+.stamp b{font-family:var(--mono);font-weight:900;font-size:3.3em;letter-spacing:.08em;color:var(--bad);border:.12em solid var(--bad);border-radius:.18em;padding:.1em .35em;
+  background:rgba(16,8,11,.82);transform:rotate(-12deg);text-shadow:0 0 22px rgba(255,31,75,.7);box-shadow:0 0 50px rgba(255,31,75,.55);animation:stampin .22s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes stampin{from{transform:rotate(-12deg) scale(1.9);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
+/* the wall makes room for the rogue panel, then widens back once the rogue is gone */
+.stage.rogue .grid{right:calc(min(36%,620px) + var(--gap))}
+.grid.widen{transition:right .55s cubic-bezier(.3,.7,.2,1),bottom .55s cubic-bezier(.3,.7,.2,1)}
 .spot .sh{display:flex;align-items:baseline;gap:.8em;font-family:var(--mono);min-width:0}
 .spot .sh b{font-size:1.35em;letter-spacing:.12em;color:var(--bad-2);white-space:nowrap}
 .spot .sh span{font-size:.8em;color:var(--fg-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -132,7 +154,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
 .rpod .bot .e{animation:blink .45s steps(1) infinite}
 .rpod.wiped .bot .t,.rpod.wiped .bot .g{fill:#000}
 @keyframes glitch{0%,100%{transform:none;filter:none}12%{transform:translate(1px,0);filter:drop-shadow(-2px 0 #22D3EE)}14%{transform:none;filter:none}48%{transform:translate(-1px,1px);filter:drop-shadow(2px 0 #F43F5E)}51%{transform:none;filter:none}}
-.spot.dying .rpod,.spot.dying .rows{animation:vaporize .8s steps(7) forwards}
+.spot.dying .rpod,.spot.dying .rows,.rpod.dead .bot{animation:vaporize .8s steps(7) forwards}
 @keyframes vaporize{0%{opacity:1;filter:none}35%{filter:brightness(2.4) saturate(1.6)}100%{opacity:0;transform:scale(.94);filter:brightness(3) blur(1px)}}
 .px{position:absolute;width:var(--pz,6px);height:var(--pz,6px);background:#FF5C7A;left:var(--x);top:var(--y);pointer-events:none;z-index:6;
   animation:burst .9s steps(8) forwards;box-shadow:0 0 8px rgba(255,31,75,.9)}
@@ -153,7 +175,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
   border-radius:6px;padding:.35em .7em;white-space:nowrap;display:none}
 .chip.on{display:block;animation:chipin .35s cubic-bezier(.2,.9,.3,1.5)}
 @keyframes chipin{from{transform:scale(1.4);opacity:0}to{transform:none;opacity:1}}
-@media (max-width:700px){ .spot{width:auto;left:0;top:auto;height:58%} }
+@media (max-width:700px){ .spot{width:auto;left:0;top:auto;height:58%} .stage.rogue .grid{right:0;bottom:calc(58% + var(--gap))} }
 
 /* Launch */
 .launch{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1em;z-index:4;transition:opacity .25s,transform .25s}
@@ -163,7 +185,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
 .launch .msg{font-family:var(--mono);font-size:clamp(11px,1.7vh,17px);color:var(--fg-3);text-align:center;max-width:70ch;line-height:1.6}
 .launch .msg.err{color:var(--bad-2)}
 .launch .goal{font-family:var(--sans);font-weight:800;font-size:clamp(22px,4.6vh,56px);letter-spacing:-.02em;text-align:center;line-height:1.15;max-width:30ch}
-.launch .goal b{color:var(--ok);white-space:nowrap}
+.launch .goal b{color:var(--ok)}
 
 /* Footer */
 .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:var(--mono);font-size:clamp(9px,1.25vh,13px);color:var(--fg-4);min-width:0}
@@ -342,17 +364,22 @@ function hud() {
   const reps = (s && s.reps) || 1, runs = reps > 1 ? ` · ${reps} runs` : "";
   if (parityRes && parityRes.ok) { m.className = "metric ok"; $("s-tests").textContent = `+ ${num(skipped)} skipped · ${num(parityRes.matched)}/${num(parityRes.total)} match host${runs}`; }
   else if (parityRes) { m.className = "metric bad"; $("s-tests").textContent = `PARITY FAIL · ${(parityRes.problems || []).length ? parityRes.problems[0] : "mismatch"}`; }
-  else { m.className = "metric"; $("s-tests").textContent = s ? `of ${num(s.reference.pass * reps)} · ${reps > 1 ? `${reps} × ` : ""}${num(s.total)} Go tests · ${s.packages} packages` : ""; }
+  else { m.className = "metric"; $("s-tests").textContent = s ? `${num(s.reference.pass * reps)} Go tests · ${s.packages} packages` : ""; }
   $("b-reset").disabled = ["boot", "resetting"].includes(phase) || !agents.some(a => a.id);
 }
 
 /* ---------- Layout: one tile per test shard plus the peer; the rogue lives in its own panel ---------- */
+const phone = () => matchMedia("(max-width:700px)").matches;
 function layout() {
-  const n = agents.filter(a => !a.isRogue).length || 21, st = $("stage"), W = st.clientWidth, H = st.clientHeight, g = $("grid");
+  // the peer takes a 2x2 block (3 extra cells); while the rogue panel is open the wall sits beside it
+  const st = $("stage"), g = $("grid"), SW = st.clientWidth, SH = st.clientHeight;
+  const n = (agents.filter(a => !a.isRogue).length || 21) + 3;
   const gap = parseFloat(getComputedStyle(g).gap) || 8;
+  const open = st.classList.contains("rogue");
+  const W = open && !phone() ? SW - Math.min(SW * 0.36, 620) - gap : SW, H = open && phone() ? SH - SH * 0.58 - gap : SH;
   let best = { s: -1 };
-  for (let c = 1; c <= n; c++) {
-    const r = Math.ceil(n / c), w = (W - gap * (c - 1)) / c, h = (H - gap * (r - 1)) / r;
+  for (let c = 2; c <= n; c++) {
+    const r = Math.max(2, Math.ceil(n / c)), w = (W - gap * (c - 1)) / c, h = (H - gap * (r - 1)) / r;
     if (w <= 0 || h <= 0) continue;
     const s = Math.min(w, h * 1.35) - (c * r - n) * 14;
     if (s > best.s) best = { s, c, r, w, h };
@@ -366,7 +393,7 @@ function layout() {
   // regular: "208/208 PASS" is the widest line. dense: the name with its run tag ("encoding/base32 #5"), and
   // name + agent + count stacked in the height.
   g.style.setProperty("--u", (dense ? Math.max(7, Math.min(best.h * 0.125, best.w / 12.2)) : Math.max(8, Math.min(best.h * 0.12, best.w / 13.2))).toFixed(1) + "px");
-  $("spot").style.setProperty("--su", Math.max(11, Math.min(H * 0.03, W * 0.022)).toFixed(1) + "px");
+  $("spot").style.setProperty("--su", Math.max(11, Math.min(SH * 0.03, SW * 0.022)).toFixed(1) + "px");
 }
 
 function buildSlots() {
@@ -378,14 +405,15 @@ function buildSlots() {
   agents.push({ i: agents.length, isPeer: true }, { i: agents.length + 1, isRogue: true });
   agents.forEach(a => Object.assign(a, { id: null, alive: false, spawn: null, counts: null, result: null }));
   agents.filter(a => !a.isRogue).forEach(a => {
-    const slot = document.createElement("div"); slot.className = "slot";
+    const slot = document.createElement("div"); slot.className = a.isPeer ? "slot peer-slot" : "slot";
     const nm = a.isPeer ? "PEER VM" : `${esc(a.label)}${(cfg.suite.reps || 1) > 1 ? `<span class="rp">#${a.rep + 1}</span>` : ""}${a.more ? `<small>+${a.more}</small>` : ""}`;
     const ct = a.isPeer ? "STANDBY" : `0<small>/${a.tests}</small>`;
     slot.innerHTML = `<div class="tile${a.isPeer ? " peer" : ""}"><div class="nm">${nm}</div><div class="body">${BOT_SVG}<div class="info"><div class="ct">${ct}</div><div class="pl">${a.isPeer ? "NEIGHBOUR" : "QUEUED"}</div></div></div><div class="ln"><span class="ms"></span><span class="tx"></span></div>${a.isPeer ? "" : `<div class="bar"><i></i></div>`}</div>`;
     g.appendChild(slot); a.slot = slot; a.el = slot.firstChild;
   });
   $("rpod").className = "rpod"; $("rpod").innerHTML = BOT_SVG; $("rows").innerHTML = ""; $("spot-id").textContent = "";
-  $("spot").className = "spot"; $("spot").querySelectorAll(".px").forEach(x => x.remove()); $("chip").className = "chip";
+  $("spot").className = "spot"; $("spot").querySelectorAll(".px,.stamp").forEach(x => x.remove()); $("chip").className = "chip";
+  $("stage").classList.remove("rogue"); $("grid").classList.remove("widen");
   layout(); hud();
 }
 const setLine = (a, text) => { const t = a.el.querySelector(".ln .tx"); if (t) t.textContent = text; };
@@ -395,6 +423,7 @@ function paintShard(a) {
   a.el.querySelector(".ct").innerHTML = `${done}<small>/${a.tests}</small>`;
   a.el.querySelector(".pl").textContent = a.result ? (a.result.ok ? "PASS" : "FAIL") : "PASS";
   a.el.querySelector(".bar i").style.transform = `scaleX(${Math.min(1, done / a.tests)})`;
+  a.el.classList.toggle("going", c.pass > 0 && !a.result);
   if (!a.result) return;
   const ok = a.result.ok;
   a.el.classList.remove("run", "work"); a.el.classList.add(ok ? "pass" : "fail");
@@ -411,6 +440,7 @@ async function launch() {
   phase = "running"; tClick = performance.now(); beats = {}; parityRes = null; run = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
   setIso("testing"); hud();
   $("launch").classList.add("gone"); $("grid").classList.remove("idle"); $("app").classList.remove("idle");
+  $("stage").classList.add("rogue"); layout();    // the wall lands beside the rogue panel
   const sh_ = shards(), special = [peer(), rogue()];
   let batch;
   try { batch = (await api("POST", "/__swarm/create-batch", { count: sh_.length, cold: special.length })).vms; }
@@ -462,12 +492,13 @@ async function runTests(myGen) {
       a.counts = { pass: c.pass || 0, skip: c.skip || 0, fail: c.fail || 0 };
       if (c.final) a.result = c.result || { ok: false, error: "no result" };
       paintShard(a);
+      if (a.counts.pass > 0) beat("first_pass");
       if (!was && a.result) beat("first_shard_done");
     }
     open = Object.values(byId).filter(a => !a.result).length;
     hud();
     if (!open) break;
-    await sleep(250);
+    await sleep(150);
   }
   beat("tests_done");
   const par = await api("GET", `/__swarm/parity?run=${run}`).catch(e => ({ done: true, ok: false, problems: [e.message] }));
@@ -532,8 +563,10 @@ async function runRogue(myGen) {
         t.url = `http://${ip}:18081/`; d.querySelector(".rk small").textContent = `${ip}:18081`;
       }
       setRow(d, "run", "PROBING");
+      if (t.peer) p.el.classList.add("probed");
       const res = await sh(r.id, `busybox wget -Y off -T 1 -q -O /dev/null ${q(t.url)} 2>&1; echo "rc=$?"${t.peer ? `; ip neigh show ${q(new URL(t.url).hostname)}` : ""}`);
       const after = await fwDrops();
+      if (t.peer) setTimeout(() => p.el.classList.remove("probed"), 350);   // let the red flash register
       if (myGen !== gen) return;
       const v = guestResult(res.out.split("\n").filter(l => !/^\d+\.\d+\.\d+\.\d+ /.test(l)).join("\n"));
       const delta = before != null && after != null ? after - before : null; before = after;
@@ -556,22 +589,32 @@ async function runRogue(myGen) {
     const inv = await api("GET", "/v1/vms");
     if (myGen !== gen) return;
     const gone = !(inv.ids || []).includes(r.id);
-    if (gone) {
-      // Vaporize, collapse the panel, and leave only a small chip behind.
-      r.alive = false; vaporize($("spot")); $("spot").classList.add("dying"); beat("vaporized"); hud();
-      $("chip").textContent = "✕ ROGUE DESTROYED"; r.id = null;
-      setTimeout(() => { if (myGen === gen) { $("spot").classList.remove("open"); $("chip").classList.add("on"); } }, 700);
-    }
+    // Stamp DESTROYED over the panel, hold it, then fade the panel while the wall widens into its space.
+    // The peer's live check runs meanwhile; its result is shown once the wall has room.
+    const exit = (async () => {
+      if (!gone) return;
+      r.alive = false; r.id = null; vaporize($("rpod")); $("rpod").classList.add("dead"); hud();   // verdict rows stay readable under the stamp
+      const s = document.createElement("div"); s.className = "stamp"; s.innerHTML = "<b>DESTROYED</b>"; $("spot").appendChild(s);
+      beat("vaporized");
+      await sleep(820);                                  // stamp lands (.22 s), then holds ~0.6 s
+      if (myGen !== gen) return;
+      $("spot").classList.add("fade"); $("grid").classList.add("widen"); $("stage").classList.remove("rogue");
+      $("chip").textContent = "✕ ROGUE DESTROYED"; $("chip").classList.add("on");
+      await sleep(560);
+      if (myGen !== gen) return;
+      $("spot").classList.remove("open", "fade"); beat("panel_gone");
+    })();
     let intact = false;
     if (p.alive && p.ip) {
       const c = await sh(p.id, `busybox wget -Y off -T 1 -q -O - http://${p.ip}:18081/ 2>&1`);
+      await exit;
       if (myGen !== gen) return;
       intact = /^peer-ok$/m.test(c.out);
       p.el.classList.toggle("intact", intact); p.el.querySelector(".ct").textContent = intact ? "INTACT" : "DAMAGED";
       p.el.querySelector(".pl").textContent = intact ? "UNTOUCHED" : "CHECK FAILED";
       setLine(p, intact ? "✓ serving" : "✗ listener gone");
       beat("intact");
-    }
+    } else await exit;
     setIso(breach || !intact || !gone ? "breach" : blockedAll && complete && wiped ? "intact" : "unverified");
   } catch (e) {
     if (myGen !== gen) return;
@@ -603,9 +646,9 @@ function ready() {
   phase = "ready";
   const b = $("b-launch"); b.disabled = false; b.innerHTML = `Launch<kbd>Space</kbd>`;
   const reps = cfg.suite.reps || 1;
-  $("goal").innerHTML = `Run Go's test suite${reps > 1 ? ` ${reps}×` : ""}. <b>${shards().length} agents.</b> One click.`;
+  $("goal").innerHTML = `${shards().length} agents. ${num(cfg.suite.reference.pass * reps)} real Go tests. <br><b>Each in its own computer.</b>`;
   $("launch").classList.remove("gone"); $("grid").classList.add("idle"); $("app").classList.add("idle");
-  $("launch-msg").textContent = `${num(cfg.suite.total)} tests · ${cfg.suite.packages} packages · every result checked against the host`;
+  $("launch-msg").textContent = `${cfg.suite.packages} packages · every result checked against the host`;
   setStatus(`connected · ${agents.length} machines · ${cfg.suite.total} tests · warm pool ${cfg.restore_pool}`); hud();
 }
 
