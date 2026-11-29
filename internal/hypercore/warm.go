@@ -271,7 +271,7 @@ func warmDir(name string) (string, error) {
 	return filepath.Join(defaults.StateRootDir, "warm", name), nil
 }
 
-func serveWarm(ctx context.Context, name, hac string, capacity int, size int64, ttl time.Duration, bootCold bool) (retErr error) {
+func serveWarm(ctx context.Context, name, hac string, capacity int, size int64, ttl time.Duration, bootCold bool, admitGuestMiB int) (retErr error) {
 	dir, err := warmDir(name)
 	if err != nil {
 		return err
@@ -291,8 +291,16 @@ func serveWarm(ctx context.Context, name, hac string, capacity int, size int64, 
 	if err != nil {
 		return err
 	}
-	if err := checkWarmMemoryCapacity(capacity, cfg.Hardware.Memory, available); err != nil {
+	admitMiB, err := warmAdmissionMiB(cfg.Hardware.Memory, admitGuestMiB)
+	if err != nil {
 		return err
+	}
+	if err := checkWarmMemoryCapacity(capacity, admitMiB, available); err != nil {
+		return err
+	}
+	if admitMiB != cfg.Hardware.Memory {
+		fmt.Fprintf(os.Stderr, "warm: admitting %d guests at %d MiB each (measured) instead of the %d MiB guest size; each refill still needs one full guest plus the 4 GiB reserve free\n",
+			capacity, admitMiB, cfg.Hardware.Memory)
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -469,17 +477,19 @@ func WarmCommand() *cobra.Command {
 	var size int64
 	var ttl time.Duration
 	var bootCold bool
+	var admitGuestMiB int
 	cmd := &cobra.Command{Use: "warm", Short: "Operate a local pool of single-use prestarted Firecracker guests"}
 	cmd.PersistentFlags().StringVar(&name, "pool", "", "Operator-owned warm pool name")
 	serve := &cobra.Command{Use: "serve", Short: "Refill, lease and reap local prestarted guests", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		return serveWarm(ctx, name, hac, capacity, size, ttl, bootCold)
+		return serveWarm(ctx, name, hac, capacity, size, ttl, bootCold, admitGuestMiB)
 	}}
 	serve.Flags().StringVar(&hac, "hac", "hac.toml", "Pinned hardware and workload configuration")
 	serve.Flags().IntVar(&capacity, "capacity", 1, "Maximum prestarted, leased and stopping guests combined")
 	serve.Flags().Int64Var(&size, "drive-bytes", 512<<20, "Exact private workload drive size")
 	serve.Flags().BoolVar(&bootCold, "boot-cold", false, "Prestart guests by booting the image with the hac's network (for networked guests) instead of restoring a networkless snapshot")
+	serve.Flags().IntVar(&admitGuestMiB, "admit-guest-mib", 0, "Per-guest MiB the startup capacity check charges instead of the full guest size, from measured usage (0 = full guest size). Each refill still needs one full guest plus the 4 GiB reserve free; leased guests can still grow to their full size")
 	serve.Flags().DurationVar(&ttl, "lease-ttl", 5*time.Minute, "Maximum time a checked-out guest may run")
 	cmd.AddCommand(serve)
 	for _, op := range []string{"status", "acquire", "release"} {

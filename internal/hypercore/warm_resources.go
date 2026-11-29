@@ -13,6 +13,30 @@ import (
 const warmHostReserveBytes uint64 = 4 << 30
 const bytesPerMiB uint64 = 1 << 20
 
+// minAdmitGuestMiB is the smallest per-guest admission size accepted by
+// --admit-guest-mib. An idle restored guest was measured at about 40 MiB of
+// host memory (VMM anonymous memory plus shim), so smaller values are typos.
+const minAdmitGuestMiB = 32
+
+// warmAdmissionMiB returns the per-guest size the startup capacity check
+// charges. By default it is the full guest memory size. An operator who has
+// measured lower real usage (restored guests share clean snapshot pages and
+// touch only part of their RAM) can pass a smaller value with
+// --admit-guest-mib; it can never exceed the guest size.
+func warmAdmissionMiB(guestMemoryMiB int32, admitGuestMiB int) (int32, error) {
+	if guestMemoryMiB <= 0 {
+		return 0, errors.New("invalid guest memory size")
+	}
+	if admitGuestMiB == 0 {
+		return guestMemoryMiB, nil
+	}
+	if admitGuestMiB < minAdmitGuestMiB || admitGuestMiB > int(guestMemoryMiB) {
+		return 0, fmt.Errorf("--admit-guest-mib must be between %d and the guest memory size (%d MiB), or 0 to charge the full guest size",
+			minAdmitGuestMiB, guestMemoryMiB)
+	}
+	return int32(admitGuestMiB), nil
+}
+
 func parseMemAvailable(data []byte) (uint64, error) {
 	for _, line := range strings.Split(string(data), "\n") {
 		fields := strings.Fields(line)
