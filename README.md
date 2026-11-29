@@ -48,6 +48,7 @@ Add `?stream=1` to the exec URL to receive stdout as newline-delimited JSON whil
 ## Run it on your own box
 
 **Requirements**
+- Linux only; it does not run directly on macOS.
 - An x86-64 Linux host with KVM (`ls -l /dev/kvm`), Go 1.23 or later and Python 3.11 or later.
 - Host tools: `ip`, `nft`, `iptables`, `dmsetup`, `losetup`, `blockdev`, `mkfs.ext4`, `bc`, and squashfs-tools.
 - A guest root filesystem (squashfs) with the Vistara guest agent and runc, built with the [upstream image recipe](https://github.com/Vistara-Labs/firecracker-containerd/tree/1287a7cb7490/tools/image-builder).
