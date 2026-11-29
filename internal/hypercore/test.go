@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -64,8 +66,12 @@ func TestCommand() *cobra.Command {
 			}
 			r := &testrun.Runner{Guests: client, Pool: pool, Manifest: m, Shards: plan, Retries: retries, ShardTimeout: timeout,
 				Script: testrun.ScriptOptions{TestTimeout: testTimeout, Parallel: parallel}, Progress: &testrun.Progress{}}
+			// On Ctrl-C or SIGTERM, cancel every attempt; each still deletes its
+			// guest, so no lease outlives the command.
+			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
 			stop := liveLine(r.Progress, m.TotalTests(), len(plan), start)
-			res := r.Run(cmd.Context())
+			res := r.Run(ctx)
 			stop()
 			res.Wall = time.Since(start).Seconds()
 			if len(res.Problems) == 0 {

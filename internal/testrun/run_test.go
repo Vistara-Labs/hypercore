@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestA(t *testing.T) {
@@ -29,7 +30,11 @@ func TestA(t *testing.T) {
 		t.Run(n, func(t *testing.T) {})
 	}
 }
-func TestB(t *testing.T)    {}
+func TestB(t *testing.T) {
+	if os.Getenv("FX_SLEEP") != "" {
+		time.Sleep(20 * time.Second)
+	}
+}
 func TestC(t *testing.T)    { t.Parallel() }
 func TestD(t *testing.T)    { t.Parallel() }
 func TestData(t *testing.T) {
@@ -152,6 +157,7 @@ func (g *localGuests) ExecStream(ctx context.Context, _ string, argv []string, l
 		script = strings.ReplaceAll(script, g.tmp, fmt.Sprintf("%s/exec-%d", g.tmp, k))
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1], script)
+	cmd.WaitDelay = time.Second // a killed shell's children may still hold stdout
 	cmd.Env = append(os.Environ(), g.env...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -364,5 +370,36 @@ func TestTimingsUpdateFeedsPlan(t *testing.T) {
 	back, err := LoadTimings(path)
 	if err != nil || back.Overhead != 1 {
 		t.Fatalf("%v %+v", err, back)
+	}
+}
+
+// Cancelling the run (Ctrl-C) still deletes every leased guest and reports
+// the interrupted shards instead of dropping them.
+func TestRunCancelReleasesGuests(t *testing.T) {
+	m, root := fixture(t)
+	shards, err := Plan(m, 3, Timings{}, DefaultModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &localGuests{root: root, env: []string{"FX_SLEEP=1"}, tmp: t.TempDir()}
+	r := &Runner{Guests: g, Pool: "suite", Manifest: m, Shards: shards, Retries: 1, ShardTimeout: time.Minute,
+		Script: ScriptOptions{Root: root, Tmp: g.tmp, TestTimeout: time.Minute}}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	res := r.Run(ctx)
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("cancel took %s", time.Since(start))
+	}
+	if len(g.live) != 0 {
+		t.Fatalf("guests left leased: %v", g.live)
+	}
+	if res.OK() || len(res.Problems) == 0 {
+		t.Fatalf("interrupted run reported OK: %+v", res)
+	}
+	for _, s := range res.Shards {
+		if s.State == "red" && s.Attempts != 1 {
+			t.Fatalf("cancelled shard retried: %+v", s)
+		}
 	}
 }
