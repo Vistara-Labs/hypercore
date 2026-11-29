@@ -36,7 +36,7 @@ The API listens on loopback only (HTTP 127.0.0.1:8002, gRPC 127.0.0.1:8003). Sen
 ```sh
 AUTH="Authorization: Bearer $(cat "$HYPERCORE_TOKEN_FILE")"
 
-ID=$(curl -sf -X POST -H "$AUTH" http://127.0.0.1:8002/v1/vms | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+ID=$(curl -sf -X POST -H "$AUTH" -d '{"restore_pool":"default"}' http://127.0.0.1:8002/v1/vms | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 
 curl -sf -X POST -H "$AUTH" -d '{"argv":["uname","-a"]}' http://127.0.0.1:8002/v1/vms/$ID/exec
 # {"stdout":"<base64>","stderr":"","exit_code":0}
@@ -49,8 +49,8 @@ Add `?stream=1` to the exec URL to receive stdout as newline-delimited JSON whil
 ## Run it on your own box
 
 **Requirements**
-- An x86-64 Linux host with KVM (`ls -l /dev/kvm`) and Go 1.23 or later.
-- Host tools: `ip`, `nft`, `iptables`, `dmsetup`, `losetup`, `blockdev`, `mkfs.ext4`, `bc`.
+- An x86-64 Linux host with KVM (`ls -l /dev/kvm`), Go 1.23 or later and Python 3.11 or later.
+- Host tools: `ip`, `nft`, `iptables`, `dmsetup`, `losetup`, `blockdev`, `mkfs.ext4`, `bc`, and squashfs-tools.
 - A guest root filesystem (squashfs) with the Vistara guest agent and runc, built with the [upstream image recipe](https://github.com/Vistara-Labs/firecracker-containerd/tree/1287a7cb7490/tools/image-builder).
 
 `scripts/install-local.py` installs Firecracker 1.8.0, containerd, runc, the CNI plugins and the pinned 5.10 guest kernel, all checksum-verified. `hypercore-containerd` starts containerd with a devmapper thin pool backed by sparse files under `/var/lib/hypercore`.
@@ -72,11 +72,11 @@ export HYPERCORE_TOKEN_FILE=~/.config/hypercore/runtime.token
 
 # Each in its own terminal
 sudo /opt/hypercore/bin/hypercore-containerd
-sudo hypercore warm serve --pool default --hac /opt/hypercore/hac.toml --capacity 20
+sudo hypercore warm serve --pool default --hac /opt/hypercore/hac.toml --capacity 4
 sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-file "$HYPERCORE_TOKEN_FILE"
 ```
 
-Each warm guest uses 512 MiB, and `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free. More detail: [docs/runtime-api.md](docs/runtime-api.md).
+Each warm guest uses 512 MiB, and `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free, so `--capacity 4` needs about 6 GiB available. Name the pool in the create body (`{"restore_pool":"default"}`) to lease a warm guest; a create without it cold-boots a new VM. More detail: [docs/runtime-api.md](docs/runtime-api.md).
 
 ### Low-level CLI
 
