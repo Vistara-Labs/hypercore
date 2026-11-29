@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"vistara-node/internal/warmpool"
+	"vistara-node/pkg/api"
 	"vistara-node/pkg/cluster"
 
 	"google.golang.org/grpc"
@@ -57,7 +59,7 @@ func containerdConfig(cfg *Config) *containerd.Config {
 func AttachCommand(cfg *Config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "attach",
-		Short: "attach to a VM",
+		Short: "attach to a VM's primary task stdio (use exec for cluster-managed guests)",
 		Args:  cobra.ExactArgs(1),
 		PreRunE: func(c *cobra.Command, _ []string) error {
 			BindCommandToViper(c)
@@ -296,6 +298,9 @@ func ClusterMetricsCommand(cfg *Config) *cobra.Command {
 }
 
 func ClusterCommand(cfg *Config) *cobra.Command {
+	var template, tokenFile, warmPool string
+	var routePort uint16
+	var capacity uint32
 	cmd := &cobra.Command{
 		Use:   "cluster",
 		Short: "join a hypercore cluster",
@@ -325,7 +330,45 @@ func ClusterCommand(cfg *Config) *cobra.Command {
 				}
 			}
 
-			agent, err := cluster.NewAgent(logger, cfg.ClusterBaseURL, cfg.ClusterBindAddr, cfg.RespawnOnNodeFailure, repo, tlsConfig, cfg.ClusterPolicyFile, cfg.BeaconEndpoint, cfg.BeaconPrice, cfg.BeaconReputation)
+			var placement *cluster.PlacementConfig
+			if template != "" || tokenFile != "" {
+				token, err := api.ReadToken(tokenFile)
+				if err != nil {
+					return err
+				}
+				data, err := os.ReadFile(template)
+				if err != nil {
+					return err
+				}
+				var h HacConfig
+				if err := toml.Unmarshal(data, &h); err != nil {
+					return err
+				}
+				hw := h.Hardware
+				for _, path := range []string{hw.Kernel, hw.Drive} {
+					info, err := os.Stat(path)
+					if !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+						return fmt.Errorf("invalid Firecracker template file")
+					}
+				}
+				placement = &cluster.PlacementConfig{VCPUCapacity: capacity, Image: hw.Ref, Token: token, Template: models.MicroVMSpec{Provider: "firecracker", Kernel: hw.Kernel, RootfsPath: hw.Drive, HostNetDev: hw.Interface, VCPU: hw.Cores, MemoryInMb: hw.Memory}}
+				if routePort != 0 {
+					placement.Ports = map[uint32]uint32{uint32(routePort): uint32(routePort)}
+				}
+				if err := placement.CheckBindings(cfg.HTTPBindAddr, cfg.GrpcBindAddr, cfg.ClusterBindAddr); err != nil {
+					return err
+				}
+				if warmPool != "" {
+					socket, err := WarmSocket(warmPool)
+					if err != nil {
+						return err
+					}
+					placement.Warm = warmpool.Client{Socket: socket}
+				}
+			} else if warmPool != "" {
+				return fmt.Errorf("--group-warm-pool requires --firecracker-template and --group-token-file")
+			}
+			agent, err := cluster.NewAgent(logger, cfg.ClusterBaseURL, cfg.ClusterBindAddr, cfg.RespawnOnNodeFailure, repo, tlsConfig, cfg.ClusterPolicyFile, cfg.BeaconEndpoint, cfg.BeaconPrice, cfg.BeaconReputation, placement)
 			if err != nil {
 				return err
 			}
@@ -343,7 +386,7 @@ func ClusterCommand(cfg *Config) *cobra.Command {
 			}
 
 			quitWg := sync.WaitGroup{}
-			quitWg.Add(3)
+			quitWg.Add(2)
 
 			go func() {
 				defer quitWg.Done()
@@ -359,17 +402,17 @@ func ClusterCommand(cfg *Config) *cobra.Command {
 				}
 			}()
 
-			go func() {
-				defer quitWg.Done()
-				agent.Handler()
-			}()
-
 			quitWg.Wait()
 
 			return nil
 		},
 	}
 
+	cmd.Flags().StringVar(&template, "firecracker-template", "", "Enable private Firecracker group placement with this trusted hac.toml")
+	cmd.Flags().StringVar(&tokenFile, "group-token-file", "", "Private bearer token for local cluster control")
+	cmd.Flags().Uint32Var(&capacity, "group-vcpu-capacity", 0, "Explicit placement vCPU capacity; defaults to the host CPU count")
+	cmd.Flags().StringVar(&warmPool, "group-warm-pool", "", "Serve group requests from this local warm pool (networkless guests)")
+	cmd.Flags().Uint16Var(&routePort, "group-port", 0, "Optional operator-approved guest and proxy port")
 	cmd.AddCommand(ClusterSpawnCommand(cfg))
 	cmd.AddCommand(ClusterStopCommand(cfg))
 	cmd.AddCommand(ClusterLogsCommand(cfg))
@@ -417,6 +460,7 @@ func ListCommand(cfg *Config) *cobra.Command {
 }
 
 func SpawnCommand(cfg *Config) *cobra.Command {
+	var restorePool string
 	cmd := &cobra.Command{
 		Use:   "spawn",
 		Short: "Spawn a VM under Hypercore",
@@ -452,6 +496,9 @@ func SpawnCommand(cfg *Config) *cobra.Command {
 
 			log.Infof("Creating VM '%s' with config %+v\n", vmUUID, hacConfig)
 
+			if restorePool != "" && cfg.DefaultVMProvider != "firecracker" {
+				return fmt.Errorf("snapshot pools require Firecracker")
+			}
 			var id string
 
 			switch cfg.DefaultVMProvider {
@@ -479,12 +526,13 @@ func SpawnCommand(cfg *Config) *cobra.Command {
 					}{
 						Name: "hypercore.example",
 						Options: &models.MicroVMSpec{
-							Provider:   cfg.DefaultVMProvider,
-							VCPU:       hacConfig.Hardware.Cores,
-							MemoryInMb: hacConfig.Hardware.Memory,
-							HostNetDev: hacConfig.Hardware.Interface,
-							Kernel:     hacConfig.Hardware.Kernel,
-							RootfsPath: hacConfig.Hardware.Drive,
+							RestorePool: restorePool,
+							Provider:    cfg.DefaultVMProvider,
+							VCPU:        hacConfig.Hardware.Cores,
+							MemoryInMb:  hacConfig.Hardware.Memory,
+							HostNetDev:  hacConfig.Hardware.Interface,
+							Kernel:      hacConfig.Hardware.Kernel,
+							RootfsPath:  hacConfig.Hardware.Drive,
 						},
 					},
 					CioCreator: cio.NewCreator(cio.WithFIFODir(defaults.StateRootDir+"/fifo"), cio.WithStreams(&bytes.Buffer{}, &bytes.Buffer{}, &bytes.Buffer{})),
@@ -511,6 +559,7 @@ func SpawnCommand(cfg *Config) *cobra.Command {
 		},
 	}
 
+	cmd.Flags().StringVar(&restorePool, "restore-pool", "", "Consume a single-use networkless Firecracker snapshot from this pool")
 	AddCommonFlags(cmd, cfg)
 
 	return cmd

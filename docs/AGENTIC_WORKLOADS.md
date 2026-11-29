@@ -188,7 +188,7 @@ GET /logs?id=<workload-id>
 ## FAQ
 
 **Q: How fast do agents boot?**
-A: Firecracker VM boot is ~125ms. Total readiness depends on image size and application startup time.
+A: With a warm pool, `POST /v1/vms` returns an already running microVM. Across 102 concurrent creates, the host-measured median was 6.3 ms and the max 11.5 ms. See [benchmarks](benchmarks.md).
 
 **Q: What happens if a node dies?**
 A: Currently, workloads are lost. Automatic rescheduling is on the roadmap.

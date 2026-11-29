@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net"
 	"net/http"
@@ -24,6 +23,7 @@ import (
 
 	ctask "github.com/containerd/containerd/api/types/task"
 	"github.com/containerd/containerd/cio"
+	"github.com/containerd/containerd/errdefs"
 	"github.com/google/uuid"
 	"github.com/hashicorp/serf/serf"
 	"github.com/prometheus/client_golang/prometheus"
@@ -51,27 +51,32 @@ type NodeWorkload struct {
 }
 
 type Agent struct {
-	eventCh         chan serf.Event
-	serviceProxy    *ServiceProxy
-	ctrRepo         *vcontainerd.Repo
-	cfg             *serf.Config
-	serf            *serf.Serf
-	baseURL         string
-	logger          *log.Logger
-	lastStateMu     sync.Mutex
-	lastStateSelf   *pb.NodeStateResponse
-	lastStateUpdate map[string]SavedStatusUpdate
-	tmpStateUpdates map[string]*pb.NodeStateResponse
-	lastStateHash   string // Track state hash to detect changes
-	stateMu         sync.Mutex
+	placement         *PlacementConfig
+	placementCapacity placementCapacity
+	warm              warmGroups
+	recovery          *recoveryTable
+	lastHeartbeat     time.Time
+	eventCh           chan serf.Event
+	serviceProxy      *ServiceProxy
+	ctrRepo           *vcontainerd.Repo
+	cfg               *serf.Config
+	serf              *serf.Serf
+	baseURL           string
+	logger            *log.Logger
+	lastStateMu       sync.Mutex
+	lastStateSelf     *pb.NodeStateResponse
+	lastStateUpdate   map[string]SavedStatusUpdate
+	tmpStateUpdates   map[string]*pb.NodeStateResponse
+	lastStateHash     string // Track state hash to detect changes
+	stateMu           sync.Mutex
 
 	// IBRL components
-	beaconClient    *beacon.Client
-	beaconRegistry  *beacon.Registry
-	policyEngine    *policy.Engine
+	beaconClient   *beacon.Client
+	beaconRegistry *beacon.Registry
+	policyEngine   *policy.Engine
 
 	// Latency tracking for jitter calculation
-	latencyHistory  []float64
+	latencyHistory   []float64
 	latencyHistoryMu sync.Mutex
 
 	// Prometheus metrics
@@ -101,7 +106,11 @@ func (a *Agent) hashWorkloadState(state *pb.NodeStateResponse) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *vcontainerd.Repo, tlsConfig *TLSConfig, policyFilePath string, beaconEndpoint string, beaconPrice float64, beaconReputation string) (*Agent, error) {
+func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *vcontainerd.Repo, tlsConfig *TLSConfig, policyFilePath string, beaconEndpoint string, beaconPrice float64, beaconReputation string, placement ...*PlacementConfig) (*Agent, error) {
+	var fc *PlacementConfig
+	if len(placement) > 0 {
+		fc = placement[0]
+	}
 	eventCh := make(chan serf.Event, 64)
 
 	serviceProxy, err := NewServiceProxy(logger, tlsConfig)
@@ -109,6 +118,9 @@ func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *
 		return nil, err
 	}
 
+	if fc != nil {
+		serviceProxy.bindHost = "127.0.0.1"
+	}
 	addr, port, err := net.SplitHostPort(bindAddr)
 	if err != nil {
 		return nil, err
@@ -120,6 +132,12 @@ func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *
 	}
 
 	cfg := serf.DefaultConfig()
+	if fc != nil {
+		if err := fc.Validate(); err != nil {
+			return nil, err
+		}
+		cfg.Tags = map[string]string{firecrackerCapability: "1"}
+	}
 	cfg.EventCh = eventCh
 	cfg.NodeName = uuid.NewString()
 	cfg.MemberlistConfig.BindAddr = addr
@@ -194,24 +212,25 @@ func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *
 	}
 
 	agent := &Agent{
-		eventCh:          eventCh,
-		cfg:              cfg,
-		baseURL:          baseURL,
-		serviceProxy:     serviceProxy,
-		serf:             serf,
-		logger:           logger,
-		ctrRepo:          repo,
-		lastStateUpdate:  make(map[string]SavedStatusUpdate),
-		tmpStateUpdates:  make(map[string]*pb.NodeStateResponse),
-		serfQueueDepth:   serfQueueDepth,
-		workloadCount:    workloadCount,
-		broadcastSkipped: broadcastSkipped,
-		stateChanges:     stateChanges,
-		beaconClient:     beaconClient,
-		beaconRegistry:   beaconRegistry,
-		policyEngine:     policyEngine,
+		eventCh:             eventCh,
+		cfg:                 cfg,
+		baseURL:             baseURL,
+		serviceProxy:        serviceProxy,
+		serf:                serf,
+		logger:              logger,
+		ctrRepo:             repo,
+		lastStateUpdate:     make(map[string]SavedStatusUpdate),
+		tmpStateUpdates:     make(map[string]*pb.NodeStateResponse),
+		serfQueueDepth:      serfQueueDepth,
+		workloadCount:       workloadCount,
+		broadcastSkipped:    broadcastSkipped,
+		stateChanges:        stateChanges,
+		placement:           fc,
+		beaconClient:        beaconClient,
+		beaconRegistry:      beaconRegistry,
+		policyEngine:        policyEngine,
 		ibrlBeaconConnected: ibrlBeaconConnected,
-		latencyHistory:    make([]float64, 0, 10), // Keep last 10 measurements
+		latencyHistory:      make([]float64, 0, 10), // Keep last 10 measurements
 	}
 
 	// Update beacon connection metric
@@ -219,6 +238,10 @@ func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *
 		agent.ibrlBeaconConnected.Set(1)
 	} else {
 		agent.ibrlBeaconConnected.Set(0)
+	}
+
+	if respawn {
+		agent.recovery = &recoveryTable{}
 	}
 
 	// Start monitoring workloads and state updates
@@ -230,6 +253,44 @@ func NewAgent(logger *log.Logger, baseURL, bindAddr string, respawn bool, repo *
 }
 
 func (a *Agent) handleSpawnRequest(payload *pb.VmSpawnRequest) (ret []byte, retErr error) {
+	return a.spawnBacking(payload, "", "")
+}
+
+func (a *Agent) reserveFirecracker(ctx context.Context, payload *pb.VmSpawnRequest) (func(), error) {
+	tasks, err := a.ctrRepo.GetTasks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get existing tasks to check capacity: %w", err)
+	}
+	usedVCPU, usedMemoryMiB := 0, 0
+	for _, task := range tasks {
+		container, err := a.ctrRepo.GetContainer(ctx, task.GetID())
+		if err != nil {
+			return nil, fmt.Errorf("failed to get container %s: %w", task.GetID(), err)
+		}
+		labels, err := container.Labels(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get labels for container %s: %w", task.GetID(), err)
+		}
+		var request pb.VmSpawnRequest
+		if err := json.Unmarshal([]byte(labels[SpawnRequestLabel]), &request); err != nil {
+			return nil, err
+		}
+		usedVCPU += int(request.GetCores())
+		usedMemoryMiB += int(request.GetMemory())
+	}
+	availableMemoryMiB, err := getAvailableMem()
+	if err != nil {
+		return nil, err
+	}
+	cpuLimit := runtime.NumCPU()
+	if a.placement.VCPUCapacity > 0 {
+		cpuLimit = int(a.placement.VCPUCapacity)
+	}
+	return a.placementCapacity.reserve(usedVCPU, usedMemoryMiB, int(payload.GetCores()),
+		int(payload.GetMemory()), cpuLimit, int(availableMemoryMiB/1024))
+}
+
+func (a *Agent) spawnBacking(payload *pb.VmSpawnRequest, taskID, owner string) (ret []byte, retErr error) {
 	ctx := a.ctrRepo.GetContext(context.Background())
 
 	for _, port := range payload.GetPorts() {
@@ -238,6 +299,14 @@ func (a *Agent) handleSpawnRequest(payload *pb.VmSpawnRequest) (ret []byte, retE
 		}
 	}
 
+	if err := a.placement.configure(payload, &vcontainerd.CreateContainerOpts{}); err != nil {
+		return wrapClusterErrorMessage(err.Error())
+	}
+	if payload.Runtime == "firecracker" {
+		if allowed, _ := a.policyEngine.CanSpawn(payload); !allowed {
+			return wrapClusterErrorMessage("local placement policy denied")
+		}
+	}
 	if payload.GetDryRun() {
 		response, err := wrapClusterMessage(pb.ClusterEvent_SPAWN, &pb.VmSpawnResponse{})
 		if err != nil {
@@ -254,45 +323,46 @@ func (a *Agent) handleSpawnRequest(payload *pb.VmSpawnRequest) (ret []byte, retE
 		}
 	}()
 
-	tasks, err := a.ctrRepo.GetTasks(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get existing tasks to check capacity: %w", err)
-	}
-
-	vcpuUsed := 0
-	memUsed := 0
-	for _, task := range tasks {
-		container, err := a.ctrRepo.GetContainer(ctx, task.GetID())
+	if payload.Runtime == "firecracker" {
+		releaseReservation, err := a.reserveFirecracker(ctx, payload)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get container %s: %w", task.GetID(), err)
-		}
-
-		labels, err := container.Labels(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get labels for container %s: %w", task.GetID(), err)
-		}
-
-		var labelPayload pb.VmSpawnRequest
-		if err := json.Unmarshal([]byte(labels[SpawnRequestLabel]), &labelPayload); err != nil {
 			return nil, err
 		}
-
-		vcpuUsed += int(labelPayload.GetCores())
-		memUsed += int(labelPayload.GetMemory())
-	}
-
-	if (vcpuUsed + int(payload.GetCores())) > max(runtime.NumCPU(), 225) {
-		return nil, fmt.Errorf("cannot spawn container: have capacity for %d vCPUs, already in use: %d, requested: %d", runtime.NumCPU(), vcpuUsed, payload.GetCores())
-	}
-
-	availableMem, err := getAvailableMem()
-	if err != nil {
-		return nil, err
-	}
-	availableMem /= 1024
-
-	if (memUsed + int(payload.GetMemory())) > int(availableMem) {
-		a.logger.Warnf("have capacity for %d MB, already in use: %d MB, requested: %d MB", availableMem, memUsed, payload.GetMemory())
+		defer releaseReservation()
+	} else {
+		tasks, err := a.ctrRepo.GetTasks(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get existing tasks to check capacity: %w", err)
+		}
+		vcpuUsed, memUsed := 0, 0
+		for _, task := range tasks {
+			container, err := a.ctrRepo.GetContainer(ctx, task.GetID())
+			if err != nil {
+				return nil, fmt.Errorf("failed to get container %s: %w", task.GetID(), err)
+			}
+			labels, err := container.Labels(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("failed to get labels for container %s: %w", task.GetID(), err)
+			}
+			var labelPayload pb.VmSpawnRequest
+			if err := json.Unmarshal([]byte(labels[SpawnRequestLabel]), &labelPayload); err != nil {
+				return nil, err
+			}
+			vcpuUsed += int(labelPayload.GetCores())
+			memUsed += int(labelPayload.GetMemory())
+		}
+		limit := max(runtime.NumCPU(), 225)
+		if vcpuUsed+int(payload.GetCores()) > limit {
+			return nil, fmt.Errorf("cannot spawn container: have capacity for %d vCPUs, already in use: %d, requested: %d", runtime.NumCPU(), vcpuUsed, payload.GetCores())
+		}
+		availableMem, err := getAvailableMem()
+		if err != nil {
+			return nil, err
+		}
+		availableMem /= 1024
+		if memUsed+int(payload.GetMemory()) > int(availableMem) {
+			a.logger.Warnf("have capacity for %d MB, already in use: %d MB, requested: %d MB", availableMem, memUsed, payload.GetMemory())
+		}
 	}
 
 	// We store the request payload as part of the container labels
@@ -302,7 +372,12 @@ func (a *Agent) handleSpawnRequest(payload *pb.VmSpawnRequest) (ret []byte, retE
 		return nil, err
 	}
 
-	id, err := a.ctrRepo.CreateContainer(ctx, vcontainerd.CreateContainerOpts{
+	labels := map[string]string{SpawnRequestLabel: string(encodedPayload)}
+	if owner != "" {
+		labels[recoveryOwnerLabel] = owner
+	}
+	opts := vcontainerd.CreateContainerOpts{
+		TaskID:      taskID,
 		ImageRef:    payload.GetImageRef(),
 		Snapshotter: "",
 		Runtime: struct {
@@ -319,18 +394,24 @@ func (a *Agent) handleSpawnRequest(payload *pb.VmSpawnRequest) (ret []byte, retE
 			MemoryBytes: uint64(payload.GetMemory()) * 1024 * 1024,
 		},
 		CioCreator: func(id string) (cio.IO, error) {
-			uri, err := cio.LogURIGenerator("file", "/tmp/hypercore/"+id, nil)
+			path, err := prepareLogPath(workloadLogDir, id)
+			if err != nil {
+				return nil, err
+			}
+			uri, err := cio.LogURIGenerator("file", path, nil)
 			if err != nil {
 				return nil, err
 			}
 
 			return cio.LogURI(uri)("")
 		},
-		Labels: map[string]string{
-			SpawnRequestLabel: string(encodedPayload),
-		},
-		Env: payload.GetEnv(),
-	})
+		Labels: labels,
+		Env:    payload.GetEnv(),
+	}
+	if err := a.placement.configure(payload, &opts); err != nil {
+		return nil, err
+	}
+	id, err := a.ctrRepo.CreateContainer(ctx, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to spawn container: %w", err)
 	}
@@ -361,7 +442,10 @@ func (a *Agent) handleStopRequest(payload *pb.VmStopRequest) (ret []byte, retErr
 	for _, task := range tasks {
 		if task.GetID() == payload.GetId() {
 			_, err := a.ctrRepo.DeleteContainer(ctx, task.GetID())
-			a.logger.WithError(err).Infof("Deleted task: %s", task.GetID())
+			if err != nil {
+				return nil, fmt.Errorf("delete selected task: %w", err)
+			}
+			a.logger.Infof("Deleted task: %s", task.GetID())
 
 			response, err := wrapClusterMessage(pb.ClusterEvent_STOP, &pb.Node{
 				Id: a.serf.LocalMember().Name,
@@ -379,164 +463,191 @@ func (a *Agent) handleStopRequest(payload *pb.VmStopRequest) (ret []byte, retErr
 
 //nolint:gocognit
 func (a *Agent) Handler() {
-	for event := range a.eventCh {
-		switch event.EventType() {
-		case serf.EventMemberJoin:
-			join := event.(serf.MemberEvent)
-			a.logger.Infof("Join event: %v", join)
-		case serf.EventQuery:
-			query := event.(*serf.Query)
-			a.logger.Infof("Query event: %v", query)
+	dispatchClusterEvents(a.eventCh, a.cfg.NodeName, a.recovery, a.handleEvent)
+}
 
-			if false && query.SourceNode() == a.cfg.NodeName {
-				a.logger.Warn("Received event from self node, ignoring")
+func (a *Agent) handleEvent(event serf.Event) {
+	switch event.EventType() {
+	case serf.EventMemberJoin:
+		join := event.(serf.MemberEvent)
+		a.logger.Infof("Join event: %v", join)
+	case serf.EventQuery:
+		query := event.(*serf.Query)
+		a.logger.Debug("Received cluster query")
 
-				continue
+		if false && query.SourceNode() == a.cfg.NodeName {
+			a.logger.Warn("Received event from self node, ignoring")
+
+			return
+		}
+
+		var baseMessage pb.ClusterMessage
+		if err := proto.Unmarshal(query.Payload, &baseMessage); err != nil {
+			a.logger.WithError(err).Error("failed to unmarshal base payload")
+
+			return
+		}
+
+		var response []byte
+		var err error
+
+		switch baseMessage.GetEvent() {
+		case pb.ClusterEvent_SPAWN:
+			var payload pb.VmSpawnRequest
+			if err := baseMessage.GetWrappedMessage().UnmarshalTo(&payload); err != nil {
+				a.logger.WithError(err).Error("failed to unmarshal payload")
+
+				return
 			}
 
-			var baseMessage pb.ClusterMessage
-			if err := proto.Unmarshal(query.Payload, &baseMessage); err != nil {
-				a.logger.WithError(err).Error("failed to unmarshal base payload")
+			response, err = a.handleSpawnRequest(&payload)
+		case pb.ClusterEvent_STOP:
+			var payload pb.VmStopRequest
+			if err := baseMessage.GetWrappedMessage().UnmarshalTo(&payload); err != nil {
+				a.logger.WithError(err).Error("failed to unmarshal payload")
 
-				continue
+				return
 			}
 
-			var response []byte
-			var err error
-
-			switch baseMessage.GetEvent() {
-			case pb.ClusterEvent_SPAWN:
-				var payload pb.VmSpawnRequest
-				if err := baseMessage.GetWrappedMessage().UnmarshalTo(&payload); err != nil {
-					a.logger.WithError(err).Error("failed to unmarshal payload")
-
-					continue
-				}
-
-				response, err = a.handleSpawnRequest(&payload)
-			case pb.ClusterEvent_STOP:
-				var payload pb.VmStopRequest
-				if err := baseMessage.GetWrappedMessage().UnmarshalTo(&payload); err != nil {
-					a.logger.WithError(err).Error("failed to unmarshal payload")
-
-					continue
-				}
-
-				response, err = a.handleStopRequest(&payload)
-			case pb.ClusterEvent_ERROR:
-				fallthrough
-			default:
-				a.logger.Errorf("got invalid event: %d", baseMessage.GetEvent())
-
-				continue
-			}
-
-			if err != nil {
-				a.logger.WithError(err).Errorf("failed to handle event: %d", baseMessage.GetEvent())
-
-				continue
-			}
-
-			if err := query.Respond(response); err != nil {
-				a.logger.WithError(err).Error("failed to respond to query")
-			}
-		case serf.EventUser:
-			userEvent := event.(serf.UserEvent)
-
-			var workloads pb.NodeStateResponse
-
-			if err := proto.Unmarshal(userEvent.Payload, &workloads); err != nil {
-				a.logger.WithError(err).Error("failed to unmarshal")
-
-				continue
-			}
-
-			if workloads.GetNode().GetId() == a.serf.LocalMember().Name {
-				continue
-			}
-
-			member := a.findMember(workloads.GetNode().GetId())
-			if member == nil {
-				a.logger.Warnf("member for node %s not found", workloads.GetNode().GetId())
-
-				continue
-			}
-
-			a.logger.Infof("Got partial workloads of node %s IP %v %s", workloads.GetNode().GetId(), member.Addr, workloads.GetNode().GetIp())
-
-			splitID := strings.Split(workloads.GetNode().GetIp(), "_")
-			id, kind := splitID[0], splitID[1]
-
-			switch kind {
-			case "complete":
-				a.tmpStateUpdates[id] = &workloads
-			case "finish":
-				partialWorkloads, ok := a.tmpStateUpdates[id]
-				if !ok {
-					a.logger.Infof("Unknown part for node %s", workloads.GetNode().GetId())
-
-					continue
-				}
-
-				partialWorkloads.Workloads = append(partialWorkloads.Workloads, workloads.GetWorkloads()...)
-				// Preserve beacon metadata from the finish message (should be same as begin)
-				if workloads.GetBeacon() != nil {
-					partialWorkloads.Beacon = workloads.GetBeacon()
-				}
-			case "begin":
-				a.tmpStateUpdates[id] = &workloads
-
-				continue
-			case "part":
-				partialWorkloads, ok := a.tmpStateUpdates[id]
-				if !ok {
-					a.logger.Infof("Unknown part for node %s", workloads.GetNode().GetId())
-
-					continue
-				}
-
-				partialWorkloads.Workloads = append(partialWorkloads.Workloads, workloads.GetWorkloads()...)
-				// Preserve beacon metadata from begin message (only set if not already set)
-				if partialWorkloads.GetBeacon() == nil && workloads.GetBeacon() != nil {
-					partialWorkloads.Beacon = workloads.GetBeacon()
-				}
-
-				continue
-			}
-
-			a.logger.Infof("Got workloads of node %s IP %v", workloads.GetNode().GetId(), member.Addr)
-			a.lastStateMu.Lock()
-			a.lastStateUpdate[member.Name] = SavedStatusUpdate{
-				update:     a.tmpStateUpdates[id],
-				receivedAt: time.Now(),
-			}
-			delete(a.tmpStateUpdates, id)
-			a.lastStateMu.Unlock()
-
-			for _, service := range workloads.GetWorkloads() {
-				a.logger.Infof("Registering service %s", service.GetId())
-				for hostPort, containerPort := range service.GetSourceRequest().GetPorts() {
-					a.logger.Infof("Registering service %s on port %d", service.GetId(), hostPort)
-					addr := fmt.Sprintf("%s:%d", member.Addr.String(), containerPort)
-					a.logger.Infof("Registering service %s on port %d", service.GetId(), hostPort)
-					if err := a.serviceProxy.Register(hostPort, service.GetId(), addr); err != nil {
-						a.logger.WithError(err).Errorf("failed to register node %s service %s addr %s with proxy", member.Name, service.GetId(), addr)
-
-						continue
-					}
-				}
-			}
-		case serf.EventMemberLeave:
-			fallthrough
-		case serf.EventMemberFailed:
-			fallthrough
-		case serf.EventMemberUpdate:
-			fallthrough
-		case serf.EventMemberReap:
+			response, err = a.handleStopRequest(&payload)
+		case pb.ClusterEvent_ERROR:
 			fallthrough
 		default:
-			a.logger.Infof("Received event: %v", event)
+			a.logger.Errorf("got invalid event: %d", baseMessage.GetEvent())
+
+			return
 		}
+
+		if err != nil {
+			a.logger.WithError(err).Errorf("failed to handle event: %d", baseMessage.GetEvent())
+
+			return
+		}
+
+		if err := query.Respond(response); err != nil {
+			a.logger.WithError(err).Error("failed to respond to query")
+		}
+	case serf.EventUser:
+		userEvent := event.(serf.UserEvent)
+		if userEvent.Name != StateBroadcastEvent {
+			return
+		}
+
+		var workloads pb.NodeStateResponse
+
+		if err := proto.Unmarshal(userEvent.Payload, &workloads); err != nil {
+			a.logger.WithError(err).Error("failed to unmarshal")
+
+			return
+		}
+
+		if workloads.GetNode().GetId() == a.serf.LocalMember().Name {
+			return
+		}
+
+		member := a.findMember(workloads.GetNode().GetId())
+		if member == nil {
+			a.logger.Warnf("member for node %s not found", workloads.GetNode().GetId())
+
+			return
+		}
+
+		a.logger.Infof("Got partial workloads of node %s IP %v %s", workloads.GetNode().GetId(), member.Addr, workloads.GetNode().GetIp())
+
+		splitID := strings.Split(workloads.GetNode().GetIp(), "_")
+		if len(splitID) != 2 || splitID[0] == "" {
+			return
+		}
+		splitID[0] = member.Name + "/" + splitID[0]
+		id, kind := splitID[0], splitID[1]
+
+		switch kind {
+		case "complete":
+			a.tmpStateUpdates[id] = &workloads
+		case "finish":
+			partialWorkloads, ok := a.tmpStateUpdates[id]
+			if !ok {
+				a.logger.Infof("Unknown part for node %s", workloads.GetNode().GetId())
+
+				return
+			}
+
+			if len(partialWorkloads.Workloads)+len(workloads.GetWorkloads()) > 4096 {
+				delete(a.tmpStateUpdates, id)
+				return
+			}
+			partialWorkloads.Workloads = append(partialWorkloads.Workloads, workloads.GetWorkloads()...)
+			// Preserve beacon metadata from the finish message (should be same as begin)
+			if workloads.GetBeacon() != nil {
+				partialWorkloads.Beacon = workloads.GetBeacon()
+			}
+		case "begin":
+			if len(a.tmpStateUpdates) >= 256 {
+				return
+			}
+			a.tmpStateUpdates[id] = &workloads
+
+			return
+		case "part":
+			partialWorkloads, ok := a.tmpStateUpdates[id]
+			if !ok {
+				a.logger.Infof("Unknown part for node %s", workloads.GetNode().GetId())
+
+				return
+			}
+
+			if len(partialWorkloads.Workloads)+len(workloads.GetWorkloads()) > 4096 {
+				delete(a.tmpStateUpdates, id)
+				return
+			}
+			partialWorkloads.Workloads = append(partialWorkloads.Workloads, workloads.GetWorkloads()...)
+			// Preserve beacon metadata from begin message (only set if not already set)
+			if partialWorkloads.GetBeacon() == nil && workloads.GetBeacon() != nil {
+				partialWorkloads.Beacon = workloads.GetBeacon()
+			}
+
+			return
+		}
+
+		if a.tmpStateUpdates[id] == nil {
+			return
+		}
+		a.logger.Infof("Got workloads of node %s IP %v", workloads.GetNode().GetId(), member.Addr)
+		a.lastStateMu.Lock()
+		a.lastStateUpdate[member.Name] = SavedStatusUpdate{
+			update:     a.tmpStateUpdates[id],
+			receivedAt: time.Now(),
+		}
+		delete(a.tmpStateUpdates, id)
+		a.lastStateMu.Unlock()
+		if a.recovery != nil {
+			a.recovery.member(member.Name, time.Now(), false)
+		}
+
+		// On an opted-in ingress only locally admitted placements may publish
+		// listener ports or change upstreams. Peer inventories remain discovery data.
+		if a.recovery != nil {
+			return
+		}
+		for _, service := range workloads.GetWorkloads() {
+			a.logger.Infof("Registering service %s", service.GetId())
+			for hostPort, containerPort := range service.GetSourceRequest().GetPorts() {
+				a.logger.Infof("Registering service %s on port %d", service.GetId(), hostPort)
+				addr := fmt.Sprintf("%s:%d", member.Addr.String(), containerPort)
+				a.logger.Infof("Registering service %s on port %d", service.GetId(), hostPort)
+				if err := a.serviceProxy.Register(hostPort, service.GetId(), addr); err != nil {
+					a.logger.WithError(err).Errorf("failed to register node %s service %s addr %s with proxy", member.Name, service.GetId(), addr)
+
+					continue
+				}
+			}
+		}
+	case serf.EventMemberUpdate:
+		fallthrough
+	case serf.EventMemberReap:
+		fallthrough
+	default:
+		a.logger.Infof("Received event: %v", event)
 	}
 }
 
@@ -584,7 +695,16 @@ func (a *Agent) SpawnRequest(req *pb.VmSpawnRequest) (*pb.VmSpawnResponse, error
 
 	// Use policy engine to select best nodes in priority order
 	members := a.serf.Members()
+	if req.Runtime == "firecracker" {
+		members = capable(members)
+		if len(members) == 0 {
+			return nil, errors.New("no eligible Firecracker node")
+		}
+	}
 	selectedNodes, err := a.policyEngine.SelectNodes(req, members, stateMap)
+	if req.Runtime == "firecracker" && (err != nil || len(selectedNodes) == 0) {
+		return nil, errors.New("no policy-approved Firecracker node")
+	}
 	if err != nil {
 		a.logger.WithError(err).Warn("policy-based node selection failed, falling back to broadcast")
 		// Fall back to original broadcast behavior
@@ -592,9 +712,9 @@ func (a *Agent) SpawnRequest(req *pb.VmSpawnRequest) (*pb.VmSpawnResponse, error
 	}
 
 	a.logger.WithFields(log.Fields{
-		"policy":        a.policyEngine.GetPolicy().Name,
-		"selected":      len(selectedNodes),
-		"top_node":      selectedNodes[0],
+		"policy":   a.policyEngine.GetPolicy().Name,
+		"selected": len(selectedNodes),
+		"top_node": selectedNodes[0],
 	}).Info("policy-based node selection completed")
 
 	// Try nodes in priority order
@@ -604,6 +724,15 @@ func (a *Agent) SpawnRequest(req *pb.VmSpawnRequest) (*pb.VmSpawnResponse, error
 		return nil, err
 	}
 
+	if req.Runtime == "firecracker" {
+		node := selectedNodes[0]
+		vm, err := placeFirecracker(node, a.cfg.NodeName, func() ([]byte, error) { return a.handleSpawnRequest(req) }, func(target string) ([]byte, error) { return a.remoteFirecracker(target, payload) })
+		if err != nil {
+			return nil, err
+		}
+		a.logger.WithField("node", node).Info("successfully spawned VM on policy-selected node")
+		return a.rememberPlacement(req, vm, node)
+	}
 	for i, nodeName := range selectedNodes {
 		a.logger.WithFields(log.Fields{
 			"node":     nodeName,
@@ -644,8 +773,14 @@ func (a *Agent) SpawnRequest(req *pb.VmSpawnRequest) (*pb.VmSpawnResponse, error
 				return nil, err
 			}
 
+			if response.From != nodeName || resp.GetEvent() != pb.ClusterEvent_SPAWN {
+				return nil, errors.New("unexpected placement response")
+			}
 			a.logger.WithField("node", response.From).Info("successfully spawned VM on policy-selected node")
-			return &wrappedResp, nil
+			return a.rememberPlacement(req, &wrappedResp, response.From)
+		}
+		if a.recovery != nil {
+			return nil, errors.New("placement outcome unknown; no additional launch attempted")
 		}
 	}
 
@@ -691,6 +826,9 @@ func (a *Agent) spawnRequestBroadcast(req *pb.VmSpawnRequest) (*pb.VmSpawnRespon
 				return nil, err
 			}
 
+			if response.From != params.FilterNodes[0] {
+				return nil, errors.New("unexpected placement responder")
+			}
 			if resp.GetEvent() == pb.ClusterEvent_ERROR {
 				var errorResp pb.ErrorResponse
 				if err := resp.GetWrappedMessage().UnmarshalTo(&errorResp); err != nil {
@@ -705,7 +843,13 @@ func (a *Agent) spawnRequestBroadcast(req *pb.VmSpawnRequest) (*pb.VmSpawnRespon
 				return nil, err
 			}
 
-			return &wrappedResp, nil
+			if resp.GetEvent() != pb.ClusterEvent_SPAWN {
+				return nil, errors.New("unexpected placement response")
+			}
+			return a.rememberPlacement(req, &wrappedResp, response.From)
+		}
+		if a.recovery != nil {
+			return nil, errors.New("placement outcome unknown; no additional launch attempted")
 		}
 	}
 
@@ -713,6 +857,62 @@ func (a *Agent) spawnRequestBroadcast(req *pb.VmSpawnRequest) (*pb.VmSpawnRespon
 }
 
 func (a *Agent) StopRequest(req *pb.VmStopRequest) (*pb.Node, error) {
+	if a.recovery != nil {
+		var node *pb.Node
+		handled, err := a.recovery.stop(req.GetId(), func(backing string) error {
+			var err error
+			if backing == "" {
+				node, err = a.stopOriginal(req)
+			} else {
+				_, err = a.ctrRepo.DeleteContainer(a.ctrRepo.GetContext(context.Background()), backing)
+				node = &pb.Node{Id: a.cfg.NodeName}
+			}
+			if err == nil {
+				a.serviceProxy.forgetOwned(req.GetId())
+			}
+			return err
+		})
+		if handled {
+			return node, err
+		}
+	}
+	return a.stopOriginal(req)
+}
+
+func (a *Agent) stopOriginal(req *pb.VmStopRequest) (*pb.Node, error) {
+	var remote []string
+	if a.placement != nil {
+		if !validLogID(req.Id) {
+			return nil, errors.New("invalid workload ID")
+		}
+		ctx := a.ctrRepo.GetContext(context.Background())
+		c, err := a.ctrRepo.GetContainer(ctx, req.Id)
+		if err == nil {
+			info, err := c.Info(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if info.Runtime.Name != "hypercore.example" || info.Labels[SpawnRequestLabel] == "" {
+				return nil, errors.New("task is not a Firecracker cluster placement")
+			}
+			if _, err := a.ctrRepo.DeleteContainer(ctx, req.Id); err != nil {
+				return nil, err
+			}
+			return &pb.Node{Id: a.cfg.NodeName}, nil
+		}
+		if !errdefs.IsNotFound(err) {
+			return nil, err
+		}
+		for _, member := range capable(a.serf.Members()) {
+			if member.Name != a.cfg.NodeName {
+				remote = append(remote, member.Name)
+			}
+		}
+		if len(remote) == 0 {
+			return nil, errors.New("workload not found")
+		}
+	}
+
 	payload, err := wrapClusterMessage(pb.ClusterEvent_STOP, req)
 	if err != nil {
 		return nil, err
@@ -721,7 +921,8 @@ func (a *Agent) StopRequest(req *pb.VmStopRequest) (*pb.Node, error) {
 	params := a.serf.DefaultQueryParams()
 	// Give 90 seconds to the node to stop the VM
 	params.Timeout = time.Second * 90
-	query, err := a.serf.Query(QueryName, payload, a.serf.DefaultQueryParams())
+	params.FilterNodes = remote
+	query, err := a.serf.Query(QueryName, payload, params)
 	if err != nil {
 		return nil, err
 	}
@@ -740,6 +941,9 @@ func (a *Agent) StopRequest(req *pb.VmStopRequest) (*pb.Node, error) {
 		}
 
 		var wrappedResp pb.Node
+		if resp.GetEvent() != pb.ClusterEvent_STOP || resp.GetWrappedMessage() == nil {
+			return nil, errors.New("unexpected stop response")
+		}
 		if err := resp.GetWrappedMessage().UnmarshalTo(&wrappedResp); err != nil {
 			return nil, err
 		}
@@ -750,7 +954,23 @@ func (a *Agent) StopRequest(req *pb.VmStopRequest) (*pb.Node, error) {
 	return nil, errors.New("no success response received from nodes")
 }
 
+var memberLogClient = &http.Client{Transport: &http.Transport{}, Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+
 func (a *Agent) LogsRequest(id string) (*pb.VmLogsResponse, error) {
+	return a.logsRequest(context.Background(), id)
+}
+
+func (a *Agent) logsRequest(ctx context.Context, id string) (*pb.VmLogsResponse, error) {
+	if a.placement != nil {
+		data, err := readWorkloadLog(workloadLogDir, id)
+		if err != nil {
+			return nil, err
+		}
+		return &pb.VmLogsResponse{Logs: string(data)}, nil
+	}
+	if !validLogID(id) {
+		return nil, errLogID
+	}
 	var member string
 	findWorkload := func(workloads []*pb.WorkloadState) bool {
 		for _, workload := range workloads {
@@ -777,27 +997,30 @@ func (a *Agent) LogsRequest(id string) (*pb.VmLogsResponse, error) {
 	a.lastStateMu.Unlock()
 
 	if member == "" {
-		return nil, fmt.Errorf("workload %s does not exist", id)
+		return nil, errors.New("workload does not exist")
 	}
 
 	serfMember := a.findMember(member)
 	if serfMember == nil {
-		return nil, fmt.Errorf("member %s does not exist", member)
+		return nil, errors.New("workload member unavailable")
 	}
-
-	a.logger.Infof("workload %s found on member %s", id, member)
 
 	url := fmt.Sprintf("http://%s/logs?id=%s", net.JoinHostPort(serfMember.Addr.String(), "8001"), id)
-	//nolint:noctx
-	resp, err := http.DefaultClient.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call node at address %s: %w", url, err)
+		return nil, errLogUnavailable
+	}
+	resp, err := memberLogClient.Do(req)
+	if err != nil {
+		return nil, errLogUnavailable
 	}
 	defer resp.Body.Close()
-
-	logs, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return nil, errLogUnavailable
+	}
+	logs, err := boundedLog(resp.Body, maxLogEnvelope)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read bytes: %w", err)
+		return nil, err
 	}
 
 	return &pb.VmLogsResponse{Logs: string(logs)}, nil
@@ -905,6 +1128,9 @@ func (a *Agent) monitorWorkloads() {
 			}
 
 			if task.GetStatus() == ctask.Status_STOPPED {
+				if labels[recoveryOwnerLabel] != "" {
+					continue
+				}
 				a.logger.Infof("task %s is stopped, deleting container and respawning", task.GetID())
 
 				if _, err := a.ctrRepo.DeleteContainer(ctx, task.GetID()); err != nil {
@@ -934,7 +1160,7 @@ func (a *Agent) monitorWorkloads() {
 				}
 			}
 
-			resp.Workloads = append(resp.Workloads, &pb.WorkloadState{Id: container.ID(), SourceRequest: &labelPayload})
+			resp.Workloads = append(resp.Workloads, &pb.WorkloadState{Id: container.ID(), SourceRequest: &labelPayload, SwarmId: labelPayload.GroupId, Role: labelPayload.Role, Ip: ip})
 		}
 
 		a.lastStateMu.Lock()
@@ -950,8 +1176,8 @@ func (a *Agent) monitorWorkloads() {
 		}
 		a.stateMu.Unlock()
 
-		// Only broadcast if state changed
-		if !stateChanged {
+		// Idle members still emit periodic heartbeats for ingress-owned workloads.
+		if !stateChanged && time.Since(a.lastHeartbeat) < WorkloadBroadcastPeriod {
 			a.logger.Debug("State unchanged, skipping broadcast")
 			continue
 		}
@@ -980,6 +1206,7 @@ func (a *Agent) monitorWorkloads() {
 			}
 		}
 
+		a.lastHeartbeat = time.Now()
 		a.logger.Infof("Broadcasting state update with %d workloads", len(resp.GetWorkloads()))
 
 		// Update workload count metric
@@ -991,14 +1218,20 @@ func (a *Agent) monitorWorkloads() {
 		}
 
 		// batch size of 10
-		parts := int(math.Ceil(float64(len(resp.GetWorkloads())) / 10))
+		wire := proto.Clone(&resp).(*pb.NodeStateResponse)
+		for _, work := range wire.GetWorkloads() {
+			if request := work.GetSourceRequest(); request != nil {
+				request.Env = nil
+			}
+		}
+		parts := max(1, int(math.Ceil(float64(len(wire.GetWorkloads()))/10)))
 
 		id := uuid.NewString()
 
 		for part := range parts {
 			partResp := pb.NodeStateResponse{
-				Node:      resp.GetNode(),
-				Workloads: resp.GetWorkloads()[(part * 10):min((part+1)*10, len(resp.GetWorkloads()))],
+				Node:      wire.GetNode(),
+				Workloads: wire.GetWorkloads()[(part * 10):min((part+1)*10, len(wire.GetWorkloads()))],
 				Beacon:    resp.GetBeacon(), // Include beacon metadata in all parts
 			}
 
@@ -1028,34 +1261,23 @@ func (a *Agent) monitorWorkloads() {
 	}
 }
 
-func (a *Agent) monitorStateUpdates(respawn bool) {
+func (a *Agent) monitorStateUpdates(_ bool) {
 	ticker := time.NewTicker(WorkloadBroadcastPeriod)
-	for range ticker.C {
+	defer ticker.Stop()
+	for now := range ticker.C {
+		stale := 3 * WorkloadBroadcastPeriod
 		a.lastStateMu.Lock()
-		toDelete := make([]string, 0)
 		for node, update := range a.lastStateUpdate {
-			if time.Since(update.receivedAt) > (WorkloadBroadcastPeriod * 3) {
-				toDelete = append(toDelete, node)
-				if !respawn {
-					continue
-				}
-
-				a.logger.Warnf("Update from node %s last received at %v, re-scheduling workloads", node, update.receivedAt)
-				for _, service := range update.update.GetWorkloads() {
-					go func() {
-						if resp, err := a.SpawnRequest(service.GetSourceRequest()); err != nil {
-							a.logger.WithError(err).Errorf("failed to respawn service %s", service.GetId())
-						} else {
-							a.logger.Infof("successfully respawned service %s: %+v", service.GetId(), resp)
-						}
-					}()
-				}
+			if now.Sub(update.receivedAt) >= stale {
+				delete(a.lastStateUpdate, node)
 			}
 		}
-		for _, node := range toDelete {
-			delete(a.lastStateUpdate, node)
-		}
 		a.lastStateMu.Unlock()
+		if a.recovery != nil {
+			if err := a.recovery.reconcile(now, stale); err != nil {
+				a.logger.WithError(err).Warn("retrying ingress-owned placement")
+			}
+		}
 	}
 }
 
@@ -1112,9 +1334,9 @@ func (a *Agent) measureClusterLatency() float64 {
 			measuredCount++
 			conn.Close()
 			a.logger.WithFields(log.Fields{
-				"member":      member.Name,
-				"addr":        addr,
-				"latency_ms":  float64(latency.Nanoseconds()) / 1e6,
+				"member":     member.Name,
+				"addr":       addr,
+				"latency_ms": float64(latency.Nanoseconds()) / 1e6,
 			}).Debug("measured latency to cluster member")
 		} else {
 			a.logger.WithFields(log.Fields{

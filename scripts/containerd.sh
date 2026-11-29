@@ -14,12 +14,26 @@ CONTAINERD_STATE="/run/hypercore/containerd"
 
 POOL_NAME="hypercore-dev-thinpool"
 DEVMAPPER_ROOT_PATH="$HYPERCORE_BASE/devmapper"
+DATA_BYTES="${HYPERCORE_DEVMAPPER_DATA_BYTES:-536870912}"
+
+if [[ ! "$DATA_BYTES" =~ ^[0-9]+$ ]] || (( DATA_BYTES < 536870912 )); then
+	echo "HYPERCORE_DEVMAPPER_DATA_BYTES must be an integer of at least 536870912" >&2
+	exit 2
+fi
 
 mkdir -p "$DEVMAPPER_ROOT_PATH"
 
-if [ ! -f "$DEVMAPPER_ROOT_PATH/data" ]; then
-	: >"$DEVMAPPER_ROOT_PATH/data"
-	truncate -s 512MB "$DEVMAPPER_ROOT_PATH/data"
+DATA_FILE="$DEVMAPPER_ROOT_PATH/data"
+if [ ! -f "$DATA_FILE" ]; then
+	: >"$DATA_FILE"
+fi
+EXISTING_DATA_BYTES="$(stat -c '%s' "$DATA_FILE")"
+if (( EXISTING_DATA_BYTES < DATA_BYTES )); then
+	if dmsetup info "$POOL_NAME" >/dev/null 2>&1; then
+		echo "Cannot grow $DATA_FILE while $POOL_NAME is active; stop containerd and guests first" >&2
+		exit 1
+	fi
+	truncate -s "$DATA_BYTES" "$DATA_FILE"
 fi
 
 if [ ! -f "$DEVMAPPER_ROOT_PATH/metadata" ]; then
@@ -35,8 +49,11 @@ find_dev() {
 	echo "$_dev"
 }
 
-DATADEV="$(find_dev "$DEVMAPPER_ROOT_PATH/data")"
+DATADEV="$(find_dev "$DATA_FILE")"
 METADEV="$(find_dev "$DEVMAPPER_ROOT_PATH/metadata")"
+if (( $(blockdev --getsize64 -q "$DATADEV") < DATA_BYTES )); then
+	losetup --set-capacity "$DATADEV"
+fi
 
 SECTORSIZE=512
 DATASIZE="$(blockdev --getsize64 -q "$DATADEV")"

@@ -22,10 +22,15 @@ func Run() {
 		},
 	}
 
+	cmd.AddCommand(APICommand())
 	cmd.AddCommand(ClusterCommand(cfg))
 	cmd.AddCommand(AttachCommand(cfg))
+	cmd.AddCommand(ExecCommand(cfg))
 	cmd.AddCommand(ListCommand(cfg))
 	cmd.AddCommand(SpawnCommand(cfg))
+	cmd.AddCommand(SnapshotCommand())
+	cmd.AddCommand(WarmCommand())
+	cmd.AddCommand(ImageCommand())
 	cmd.AddCommand(StopCommand(cfg))
 
 	if err := cmd.Execute(); err != nil {

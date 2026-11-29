@@ -1,17 +1,22 @@
-// +build !darwin
-// +build linux
+//go:build !darwin && linux
+// +build !darwin,linux
 
 package containerd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+
+	"vistara-node/pkg/models"
+	"vistara-node/pkg/network"
 
 	log "github.com/sirupsen/logrus"
 
@@ -22,18 +27,23 @@ import (
 	"github.com/containerd/containerd/namespaces"
 	"github.com/containerd/containerd/oci"
 	"github.com/containerd/containerd/pkg/netns"
+	"github.com/containerd/errdefs"
 	"github.com/containernetworking/cni/libcni"
 	"github.com/containernetworking/cni/pkg/types"
+	current "github.com/containernetworking/cni/pkg/types/100"
 	"github.com/containernetworking/plugins/pkg/ns"
+	"github.com/distribution/reference"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-multierror"
 	"github.com/opencontainers/runtime-spec/specs-go"
 )
 
 type CreateContainerOpts struct {
-	ImageRef    string
-	Snapshotter string
-	Runtime     struct {
+	RecordGuestIP bool
+	TaskID        string // Optional canonical ID for idempotent, locally owned placements.
+	ImageRef      string
+	Snapshotter   string
+	Runtime       struct {
 		Name    string
 		Options interface{}
 	}
@@ -130,6 +140,20 @@ func (r *Repo) GetTaskNetNsInfo(_ context.Context, task *task.Process) (*NetNS, 
 }
 
 func (r *Repo) GetContainerPrimaryIP(ctx context.Context, containerID string) (string, error) {
+	container, err := r.GetContainer(ctx, containerID)
+	if err != nil {
+		return "", err
+	}
+	labels, err := container.Labels(r.GetContext(ctx))
+	if err != nil {
+		return "", err
+	}
+	if ip, ok := labels[guestIPLabel]; ok {
+		if !validGuestIP(net.ParseIP(ip)) {
+			return "", errors.New("invalid allocated guest IP")
+		}
+		return ip, nil
+	}
 	task, err := r.GetTask(ctx, containerID)
 	if err != nil {
 		return "", err
@@ -181,10 +205,102 @@ func (r *Repo) GetContainer(ctx context.Context, id string) (containerd.Containe
 	return r.client.LoadContainer(namespaceCtx, id)
 }
 
+const guestIPLabel = "dev.hypercore.placement.guest-ip"
+
+func validGuestIP(ip net.IP) bool { v := ip.To4(); return v != nil && v[0] == 10 && v[1] == 88 }
+func allocatedGuestIP(result *current.Result, namespace string) (string, error) {
+	var addr string
+	for _, cfg := range result.IPs {
+		if cfg.Interface == nil || *cfg.Interface < 0 || *cfg.Interface >= len(result.Interfaces) {
+			continue
+		}
+		iface := result.Interfaces[*cfg.Interface]
+		if iface == nil || iface.Name != "eth0" || iface.Sandbox != namespace || !validGuestIP(cfg.Address.IP) {
+			continue
+		}
+		if addr != "" {
+			return "", errors.New("multiple guest IPs allocated")
+		}
+		addr = cfg.Address.IP.String()
+	}
+	if addr == "" {
+		return "", errors.New("CNI returned no guest IPv4 on the target eth0")
+	}
+	return addr, nil
+}
+
+const netnsOwnerLabel = "dev.vistara.hypercore.netns"
+const networklessRestoreLabel = "dev.vistara.hypercore.networkless-restore"
+
+func isNetworklessRestore(opts CreateContainerOpts) bool {
+	spec, ok := opts.Runtime.Options.(*models.MicroVMSpec)
+	return opts.Runtime.Name == "hypercore.example" && ok && spec != nil && spec.Provider == "firecracker" && spec.RestorePool != ""
+}
+
+func (r *Repo) workloadImage(ctx context.Context, opts CreateContainerOpts, networkless bool) (containerd.Image, error) {
+	// An exact manifest digest cannot be retagged. Verify both metadata and
+	// the snapshotter before using it without a registry round trip.
+	if networkless {
+		name, err := reference.ParseNormalizedNamed(opts.ImageRef)
+		if digest, ok := name.(reference.Digested); err == nil && ok {
+			image, err := r.client.GetImage(ctx, opts.ImageRef)
+			if err == nil && image.Target().Digest == digest.Digest() {
+				if ready, err := image.IsUnpacked(ctx, opts.Snapshotter); err == nil && ready {
+					return image, nil
+				}
+			}
+		}
+	}
+	return r.client.Pull(ctx, opts.ImageRef, containerd.WithPullUnpack, containerd.WithPullSnapshotter(opts.Snapshotter))
+}
+
+func containerNetwork(containerID, path, runtimeName string) (*libcni.CNIConfig, *libcni.NetworkConfigList, *libcni.RuntimeConf) {
+	ptpConfig := `
+      {
+        "type": "ptp",
+        "ipMasq": true,
+        "ipam": {
+          "type": "host-local",
+          "subnet": "10.88.0.0/16",
+          "resolvConf": "/etc/resolv.conf",
+          "routes": [
+            { "dst": "0.0.0.0/0" }
+          ]
+        }
+      }
+    `
+	firewallConfig := `{"type": "firewall"}`
+	tapConfig := `{"type": "tc-redirect-tap"}`
+
+	cniPlugins := []*libcni.NetworkConfig{
+		{Network: &types.NetConf{Type: "ptp"}, Bytes: []byte(ptpConfig)},
+		{Network: &types.NetConf{Type: "firewall"}, Bytes: []byte(firewallConfig)},
+	}
+
+	if runtimeName == "hypercore.example" {
+		cniPlugins = append(cniPlugins, &libcni.NetworkConfig{Network: &types.NetConf{Type: "tc-redirect-tap"}, Bytes: []byte(tapConfig)})
+	}
+
+	cniConfig := libcni.NewCNIConfig([]string{"/opt/hypercore/bin", "/opt/cni/bin"}, nil)
+	cniNetworkList := &libcni.NetworkConfigList{
+		Name:       "hypercore-cni",
+		CNIVersion: "0.4.0",
+		Plugins:    cniPlugins,
+	}
+	cniRuntimeConf := &libcni.RuntimeConf{
+		ContainerID: containerID,
+		NetNS:       path,
+		IfName:      "eth0",
+	}
+
+	return cniConfig, cniNetworkList, cniRuntimeConf
+}
+
 func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_ string, retErr error) {
 	namespaceCtx := namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
 
-	image, err := r.client.Pull(namespaceCtx, opts.ImageRef, containerd.WithPullUnpack, containerd.WithPullSnapshotter(opts.Snapshotter))
+	networkless := isNetworklessRestore(opts)
+	image, err := r.workloadImage(namespaceCtx, opts, networkless)
 	if err != nil {
 		return "", fmt.Errorf("failed to pull image %s: %w", opts.ImageRef, err)
 	}
@@ -193,11 +309,31 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 	// when this request completes
 	namespaceCtx = namespaces.WithNamespace(context.Background(), r.config.ContainerNamespace)
 
-	containerID := uuid.NewString()
+	containerID := opts.TaskID
+	if containerID == "" {
+		containerID = uuid.NewString()
+	} else if id, err := uuid.Parse(containerID); err != nil || id.String() != containerID {
+		return "", errors.New("invalid task UUID")
+	}
 
 	netNs, err := netns.NewNetNS("/run/netns")
 	if err != nil {
 		return "", fmt.Errorf("failed to create new net ns: %w", err)
+	}
+
+	defer func() {
+		if retErr != nil {
+			if err := netNs.Remove(); err != nil {
+				retErr = multierror.Append(retErr, fmt.Errorf("rollback network namespace: %w", err))
+			}
+		}
+	}()
+	labels := make(map[string]string, len(opts.Labels)+1)
+	maps.Copy(labels, opts.Labels)
+	labels[netnsOwnerLabel] = netNs.GetPath()
+	delete(labels, networklessRestoreLabel)
+	if networkless {
+		labels[networklessRestoreLabel] = "true"
 	}
 
 	specOpts := []oci.SpecOpts{
@@ -223,7 +359,7 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 		containerd.WithSnapshotter(opts.Snapshotter),
 		containerd.WithNewSnapshot(uuid.NewString(), image),
 		containerd.WithRuntime(opts.Runtime.Name, opts.Runtime.Options),
-		containerd.WithContainerLabels(opts.Labels),
+		containerd.WithContainerLabels(labels),
 		containerd.WithNewSpec(specOpts...),
 	)
 	if err != nil {
@@ -238,57 +374,41 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 		}
 	}()
 
-	ptpConfig := `
-      {
-        "type": "ptp",
-        "ipMasq": true,
-        "ipam": {
-          "type": "host-local",
-          "subnet": "10.88.0.0/16",
-          "resolvConf": "/etc/resolv.conf",
-          "routes": [
-            { "dst": "0.0.0.0/0" }
-          ]
-        }
-      }
-    `
-	firewallConfig := `{"type": "firewall"}`
-	tapConfig := `{"type": "tc-redirect-tap"}`
+	if !networkless {
+		cniConfig, cniNetworkList, cniRuntimeConf := containerNetwork(containerID, netNs.GetPath(), opts.Runtime.Name)
+		// ADD may fail after an earlier plugin already allocated an address.
+		defer func() {
+			if retErr != nil {
+				if err := cniConfig.DelNetworkList(namespaceCtx, cniNetworkList, cniRuntimeConf); err != nil {
+					retErr = multierror.Append(retErr, fmt.Errorf("rollback CNI network: %w", err))
+				}
+			}
+		}()
+		cniResult, err := cniConfig.AddNetworkList(namespaceCtx, cniNetworkList, cniRuntimeConf)
+		if err != nil {
+			return "", fmt.Errorf("failed to add CNI network list: %w", err)
+		}
 
-	cniPlugins := []*libcni.NetworkConfig{
-		{Network: &types.NetConf{Type: "ptp"}, Bytes: []byte(ptpConfig)},
-		{Network: &types.NetConf{Type: "firewall"}, Bytes: []byte(firewallConfig)},
-	}
-
-	if opts.Runtime.Name == "hypercore.example" {
-		cniPlugins = append(cniPlugins, &libcni.NetworkConfig{Network: &types.NetConf{Type: "tc-redirect-tap"}, Bytes: []byte(tapConfig)})
-	}
-
-	cniConfig := libcni.NewCNIConfig([]string{"/opt/hypercore/bin", "/opt/cni/bin"}, nil)
-	cniNetworkList := &libcni.NetworkConfigList{
-		Name:       "hypercore-cni",
-		CNIVersion: "0.4.0",
-		Plugins:    cniPlugins,
-	}
-	cniRuntimeConf := &libcni.RuntimeConf{
-		ContainerID: containerID,
-		NetNS:       netNs.GetPath(),
-		IfName:      "eth0",
-	}
-
-	_, err = cniConfig.AddNetworkList(namespaceCtx, cniNetworkList, cniRuntimeConf)
-	if err != nil {
-		return "", fmt.Errorf("failed to add CNI network list: %w", err)
-	}
-
-	// Clean up CNI on error to release IP address
-	defer func() {
-		if retErr != nil {
-			if err := cniConfig.DelNetworkList(namespaceCtx, cniNetworkList, cniRuntimeConf); err != nil {
-				log.Warnf("failed to cleanup CNI on error for container %s: %v", containerID, err)
+		if opts.RecordGuestIP {
+			result, err := current.NewResultFromResult(cniResult)
+			if err != nil {
+				return "", err
+			}
+			ip, err := allocatedGuestIP(result, netNs.GetPath())
+			if err != nil {
+				return "", err
+			}
+			if _, err := container.SetLabels(namespaceCtx, map[string]string{guestIPLabel: ip}); err != nil {
+				return "", err
 			}
 		}
-	}()
+		if opts.Runtime.Name == "hypercore.example" {
+			if err := network.IsolateMicroVM(ctx, netNs.GetPath(), cniRuntimeConf.IfName); err != nil {
+				return "", err
+			}
+		}
+
+	}
 
 	task, err := container.NewTask(namespaceCtx, opts.CioCreator)
 	if err != nil {
@@ -311,43 +431,14 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 	return containerID, nil
 }
 
-func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32, error) {
-	namespaceCtx := namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
-
-	container, err := r.client.LoadContainer(namespaceCtx, containerID)
+func stopTask(ctx context.Context, task containerd.Task) (uint32, error) {
+	statusC, err := task.Wait(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("failed to load container %s: %w", containerID, err)
-	}
-
-	// Get the container spec to find the network namespace path for CNI cleanup
-	spec, err := container.Spec(namespaceCtx)
-	if err != nil {
-		log.WithContext(ctx).Warnf("failed to get spec for container %s: %v", containerID, err)
-	}
-
-	// Find network namespace path from spec
-	var netNsPath string
-	if spec != nil && spec.Linux != nil {
-		for _, ns := range spec.Linux.Namespaces {
-			if ns.Type == "network" && ns.Path != "" {
-				netNsPath = ns.Path
-				break
-			}
-		}
-	}
-
-	task, err := container.Task(namespaceCtx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get task: %w", err)
-	}
-
-	statusC, err := task.Wait(namespaceCtx)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get exit status chan for container %s task: %w", containerID, err)
+		return 0, fmt.Errorf("failed to get exit status chan for container %s task: %w", task.ID(), err)
 	}
 
 	// If the task was not found, we can just stop the container
-	if err := task.Kill(namespaceCtx, syscall.SIGTERM); err != nil {
+	if err := task.Kill(ctx, syscall.SIGTERM); err != nil {
 		// TODO use github.com/containerd/errdefs
 		if !strings.Contains(err.Error(), "not found") {
 			return 0, fmt.Errorf("failed to kill task: %w", err)
@@ -360,7 +451,7 @@ func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32,
 	case status := <-statusC:
 		code, _, err = status.Result()
 	case <-time.After(time.Second * 5):
-		if err := task.Kill(namespaceCtx, syscall.SIGKILL); err != nil {
+		if err := task.Kill(ctx, syscall.SIGKILL); err != nil {
 			return 0, fmt.Errorf("failed to kill task: %w", err)
 		}
 
@@ -371,60 +462,129 @@ func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32,
 		return 0, fmt.Errorf("failed to get exit status: %w", err)
 	}
 
-	log.WithContext(ctx).Infof("container %s exited with status %d", containerID, code)
+	log.WithContext(ctx).Infof("container %s exited with status %d", task.ID(), code)
 
-	if _, err := task.Delete(namespaceCtx); err != nil {
+	if _, err := task.Delete(ctx); err != nil {
 		return 0, fmt.Errorf("failed to delete task: %w", err)
 	}
 
-	// Clean up CNI network to release IP address
-	if netNsPath != "" {
-		ptpConfig := `
-		{
-			"type": "ptp",
-			"ipMasq": true,
-			"ipam": {
-				"type": "host-local",
-				"subnet": "10.88.0.0/16",
-				"resolvConf": "/etc/resolv.conf",
-				"routes": [
-					{ "dst": "0.0.0.0/0" }
-				]
+	return code, nil
+}
+
+func generatedNamespacePath(path string) bool {
+	if filepath.Dir(path) != "/run/netns" || filepath.Clean(path) != path {
+		return false
+	}
+	name := filepath.Base(path)
+	id, err := uuid.Parse(strings.TrimPrefix(name, "cni-"))
+	return err == nil && name == "cni-"+id.String()
+}
+
+func hasLegacyAttachment(attachments []*libcni.NetworkAttachment, id, path string) bool {
+	for _, attachment := range attachments {
+		if attachment.ContainerID == id && attachment.Network == "hypercore-cni" && attachment.IfName == "eth0" && attachment.NetNS == path {
+			return true
+		}
+	}
+	return false
+}
+
+func deleteNetwork(ctx context.Context, container containerd.Container, path, owner, runtimeName string, networkless bool) error {
+	if !generatedNamespacePath(path) {
+		return fmt.Errorf("refusing to release unmanaged namespace %q", path)
+	}
+	config, list, runtime := containerNetwork(container.ID(), path, runtimeName)
+	if networkless && owner == "" {
+		return errors.New("missing networkless namespace ownership record")
+	}
+	if owner == "" {
+		// Older containers have no ownership label. Recover it only while a
+		// matching CNI attachment proves which namespace belongs to this task.
+		attachments, err := config.GetCachedAttachments(container.ID())
+		if err != nil {
+			return err
+		}
+		if !hasLegacyAttachment(attachments, container.ID(), path) {
+			return fmt.Errorf("missing network ownership record for container %s", container.ID())
+		}
+		if _, err := container.SetLabels(ctx, map[string]string{netnsOwnerLabel: path}); err != nil {
+			return err
+		}
+	} else if owner != path {
+		return fmt.Errorf("namespace ownership record disagrees with container spec")
+	}
+	stat, err := os.Lstat(path)
+	switch {
+	case os.IsNotExist(err):
+		// The mount may already be gone on retry. CNI still needs the original
+		// container ID to reconcile IPAM and cached attachment state.
+		runtime.NetNS = ""
+	case err != nil:
+		return err
+	case !stat.Mode().IsRegular():
+		return fmt.Errorf("unexpected namespace mount type at %s", path)
+	default:
+		if err := ns.IsNSorErr(path); err != nil {
+			return err
+		}
+	}
+	if !networkless {
+		if err := config.DelNetworkList(ctx, list, runtime); err != nil {
+			return fmt.Errorf("delete CNI network: %w", err)
+		}
+	}
+	if runtime.NetNS != "" {
+		if err := netns.LoadNetNS(path).Remove(); err != nil {
+			return fmt.Errorf("remove namespace: %w", err)
+		}
+	}
+	if networkless {
+		log.WithContext(ctx).Infof("released networkless namespace for container %s", container.ID())
+	} else {
+		log.WithContext(ctx).Infof("released CNI network resources for container %s", container.ID())
+	}
+	return nil
+}
+
+func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32, error) {
+	ctx = namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
+	container, err := r.client.LoadContainer(ctx, containerID)
+	if err != nil {
+		return 0, fmt.Errorf("load container %s: %w", containerID, err)
+	}
+	info, err := container.Info(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read container metadata: %w", err)
+	}
+	spec, err := container.Spec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read container spec: %w", err)
+	}
+	var code uint32
+	task, err := container.Task(ctx, nil)
+	switch {
+	case err == nil:
+		code, err = stopTask(ctx, task)
+		if err != nil {
+			return 0, err
+		}
+	case !errdefs.IsNotFound(err):
+		return 0, fmt.Errorf("get task: %w", err)
+	}
+
+	if spec.Linux != nil {
+		for _, entry := range spec.Linux.Namespaces {
+			if entry.Type == "network" && entry.Path != "" {
+				if err := deleteNetwork(ctx, container, entry.Path, info.Labels[netnsOwnerLabel], info.Runtime.Name, info.Labels[networklessRestoreLabel] == "true"); err != nil {
+					return code, err
+				}
+				break
 			}
 		}
-		`
-		firewallConfig := `{"type": "firewall"}`
-
-		cniPlugins := []*libcni.NetworkConfig{
-			{Network: &types.NetConf{Type: "ptp"}, Bytes: []byte(ptpConfig)},
-			{Network: &types.NetConf{Type: "firewall"}, Bytes: []byte(firewallConfig)},
-		}
-
-		cniConfig := libcni.NewCNIConfig([]string{"/opt/hypercore/bin", "/opt/cni/bin"}, nil)
-		if err := cniConfig.DelNetworkList(
-			namespaceCtx, &libcni.NetworkConfigList{
-				Name:       "hypercore-cni",
-				CNIVersion: "0.4.0",
-				Plugins:    cniPlugins,
-			}, &libcni.RuntimeConf{
-				ContainerID: containerID,
-				NetNS:       netNsPath,
-				IfName:      "eth0",
-			},
-		); err != nil {
-			log.WithContext(ctx).Warnf("failed to delete CNI network for container %s: %v", containerID, err)
-			// Don't fail the delete, just log the warning
-		} else {
-			log.WithContext(ctx).Infof("released CNI network resources for container %s", containerID)
-		}
-	} else {
-		log.WithContext(ctx).Warnf("no network namespace path found for container %s, skipping CNI cleanup", containerID)
 	}
-
-	if err := container.Delete(namespaceCtx, containerd.WithSnapshotCleanup); err != nil {
-		return 0, fmt.Errorf("failed to delete container %s: %w", containerID, err)
+	if err := container.Delete(ctx, containerd.WithSnapshotCleanup); err != nil {
+		return code, fmt.Errorf("delete container %s: %w", containerID, err)
 	}
-
 	return code, nil
 }
 

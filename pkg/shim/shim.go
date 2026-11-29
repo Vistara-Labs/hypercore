@@ -1,5 +1,5 @@
-// +build !darwin
-// +build linux
+//go:build !darwin && linux
+// +build !darwin,linux
 
 package shim
 
@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/opencontainers/runtime-spec/specs-go"
@@ -33,6 +35,8 @@ import (
 	"github.com/vistara-labs/firecracker-containerd/proto"
 	ioproxy "github.com/vistara-labs/firecracker-containerd/proto/service/ioproxy/ttrpc"
 	"github.com/vistara-labs/firecracker-containerd/utils"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 
 	"vistara-node/pkg/defaults"
@@ -62,7 +66,8 @@ type HyperShim struct {
 	remotePublisher shim.Publisher
 	eventExchange   *exchange.Exchange
 	taskManager     utils.TaskManager
-	vmState         *HypervisorState
+	createMutex     sync.Mutex
+	vmState         atomic.Pointer[HypervisorState]
 	fifos           map[string]map[string]cio.Config
 	fifosMutex      sync.Mutex
 	portCountMutex  sync.Mutex
@@ -157,8 +162,30 @@ func (s *HyperShim) addFIFOs(taskID string, execID string, config cio.Config) er
 	return nil
 }
 
+func (s *HyperShim) removeFIFOs(taskID, execID string) {
+	s.fifosMutex.Lock()
+	defer s.fifosMutex.Unlock()
+	records := s.fifos[taskID]
+	delete(records, execID)
+	if len(records) == 0 {
+		delete(s.fifos, taskID)
+	}
+}
+
+// readyVM is published only after the guest task and its I/O are ready.
+func (s *HyperShim) readyVM() (*HypervisorState, error) {
+	if state := s.vmState.Load(); state != nil {
+		return state, nil
+	}
+	return nil, status.Error(codes.NotFound, "guest task has not been created")
+}
+
 func (s *HyperShim) State(ctx context.Context, req *taskAPI.StateRequest) (*taskAPI.StateResponse, error) {
-	resp, err := s.vmState.agentClient.State(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := vm.agentClient.State(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("request to agent failed: %w", err)
 	}
@@ -176,7 +203,7 @@ func (s *HyperShim) State(ctx context.Context, req *taskAPI.StateRequest) (*task
 	resp.Stdout = host.Stdout
 	resp.Stderr = host.Stderr
 
-	state, err := s.vmState.ioProxyClient.State(ctx, &ioproxy.StateRequest{
+	state, err := vm.ioProxyClient.State(ctx, &ioproxy.StateRequest{
 		ID:     req.GetID(),
 		ExecID: req.GetExecID(),
 	})
@@ -197,12 +224,12 @@ func (s *HyperShim) State(ctx context.Context, req *taskAPI.StateRequest) (*task
 		StderrPort: extraData.GetStderrPort(),
 	}
 
-	_, err = s.vmState.ioProxyClient.Attach(ctx, &attach)
+	_, err = vm.ioProxyClient.Attach(ctx, &attach)
 	if err != nil {
 		return nil, fmt.Errorf("failed to attach IO Proxy: %w", err)
 	}
 
-	ioConnectorSet, err := utils.NewIOProxy(log.G(ctx), host.Stdin, host.Stdout, host.Stderr, s.vmState.vmSvc.VSockPath(s.vmState.vm), extraData)
+	ioConnectorSet, err := utils.NewIOProxy(log.G(ctx), host.Stdin, host.Stdout, host.Stderr, vm.vmSvc.VSockPath(vm.vm), extraData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create IO Proxy: %w", err)
 	}
@@ -214,16 +241,36 @@ func (s *HyperShim) State(ctx context.Context, req *taskAPI.StateRequest) (*task
 	return resp, nil
 }
 
-func (s *HyperShim) vmCompletion(waitErr error) {
+// Startup observations live beside the VMM logs and disappear at teardown.
+func (s *HyperShim) recordStartup(ctx context.Context, vmID, taskID, event string) {
+	if os.Getenv("HYPERCORE_MEASURE_STARTUP") != "1" {
+		return
+	}
+	var stamp unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &stamp); err != nil {
+		log.G(ctx).WithError(err).Warn("reading startup clock")
+		return
+	}
+	path := filepath.Join(s.stateRoot, vmID, event)
+	data := []byte(fmt.Sprintf("%s %d\n", taskID, stamp.Nano()))
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		log.G(ctx).WithError(err).Warn("recording startup phase")
+	}
+}
+
+func (s *HyperShim) vmCompletion(vm *HypervisorState, waitErr error) {
 	if waitErr != nil {
 		log.G(s.shimCtx).WithError(waitErr).Error("failed to wait for process")
 	}
 
-	close(s.vmState.vmStopped)
+	close(vm.vmStopped)
 	s.shimCancel()
 }
 
 func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) (_ *taskAPI.CreateTaskResponse, retErr error) {
+	s.createMutex.Lock()
+	defer s.createMutex.Unlock()
+
 	ociSpec, err := oci.ReadSpec(req.GetBundle() + "/config.json")
 	if err != nil {
 		return nil, fmt.Errorf("failed to read spec at %s", req.GetBundle())
@@ -245,7 +292,7 @@ func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) 
 		return nil, errors.New("no network namespace specified")
 	}
 
-	if s.vmState != nil {
+	if s.vmState.Load() != nil {
 		return nil, errors.New("create called multiple times")
 	}
 
@@ -272,23 +319,36 @@ func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) 
 	}
 
 	hypervisorState.vm = &models.MicroVM{
-		ID:   uuid.NewString(),
-		Spec: spec,
+		TaskID: req.GetID(),
+		ID:     uuid.NewString(),
+		Spec:   spec,
+	}
+
+	if spec.RestorePool != "" {
+		id, err := uuid.Parse(req.GetID())
+		if err != nil || id.String() != req.GetID() {
+			return nil, errors.New("restore requires a canonical task UUID")
+		}
+		hypervisorState.vm.ID = "restore-" + req.GetID()
 	}
 
 	if err := ns.WithNetNSPath(networkNs, func(_ ns.NetNS) error {
-		return hypervisorState.vmSvc.Start(ctx, hypervisorState.vm, s.vmCompletion)
+		return hypervisorState.vmSvc.Start(ctx, hypervisorState.vm, func(err error) { s.vmCompletion(hypervisorState, err) })
 	}); err != nil {
 		return nil, fmt.Errorf("failed to exec under ns %s: %w", networkNs, err)
 	}
 
-	s.vmState = hypervisorState
+	s.recordStartup(ctx, hypervisorState.vm.ID, req.GetID(), "vmm-started")
 
 	defer func() {
 		if retErr != nil {
+			if spec.RestorePool != "" && os.Getenv("HYPERCORE_DIAGNOSE_RESTORE") == "1" {
+				signals := firecracker.RestoreFailureSignals(s.stateRoot, hypervisorState.vm.ID)
+				retErr = fmt.Errorf("%w (restore signals: %s)", retErr, signals)
+			}
 			log.G(ctx).WithError(retErr).Error("Create failed, cleaning up VM and cancelling shim")
 
-			if err := s.vmState.vmSvc.Stop(ctx, s.vmState.vm); err != nil {
+			if err := hypervisorState.vmSvc.Stop(ctx, hypervisorState.vm); err != nil {
 				log.G(ctx).WithError(err).Error("failed to stop VM")
 			}
 
@@ -298,15 +358,30 @@ func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) 
 
 	// Set the dial timeout to 1 second to give enough time to firecracker or
 	// cloud-hypervisor to create the VSOCK file
-	conn, err := vsock.DialContext(ctx, hypervisorState.vmSvc.VSockPath(s.vmState.vm), VSockPort, vsock.WithDialTimeout(time.Second), vsock.WithLogger(log.G(ctx)))
+	dialOpts := []vsock.DialOption{vsock.WithDialTimeout(time.Second), vsock.WithLogger(log.G(ctx))}
+	if spec.RestorePool != "" {
+		// The SDK always waits one retry interval before its very first dial.
+		// A restored guest already has a listening agent.
+		dialOpts = append(dialOpts, vsock.WithRetryInterval(2*time.Millisecond))
+	}
+	conn, err := vsock.DialContext(ctx, hypervisorState.vmSvc.VSockPath(hypervisorState.vm), VSockPort, dialOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to dial vsock connection: %w", err)
 	}
 
+	s.recordStartup(ctx, hypervisorState.vm.ID, req.GetID(), "agent-connected")
+
 	rpcClient := ttrpc.NewClient(conn, ttrpc.WithOnClose(func() { _ = conn.Close() }))
 
-	s.vmState.agentClient = taskAPI.NewTaskClient(rpcClient)
-	s.vmState.ioProxyClient = ioproxy.NewIOProxyClient(rpcClient)
+	hypervisorState.agentClient = taskAPI.NewTaskClient(rpcClient)
+	hypervisorState.ioProxyClient = ioproxy.NewIOProxyClient(rpcClient)
+	if spec.RestorePool != "" {
+		if err := firecracker.VerifySnapshotAgent(ctx, hypervisorState.agentClient); err != nil {
+			_ = rpcClient.Close()
+			return nil, fmt.Errorf("restored guest agent readiness RPC: %w", err)
+		}
+		s.recordStartup(ctx, hypervisorState.vm.ID, req.GetID(), "agent-rpc-ready")
+	}
 
 	// The image will be exposed as an unmounted block device
 	// in the guest, /dev/vdb (/dev/vda is the rootfs)
@@ -324,12 +399,12 @@ func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) 
 		return nil, fmt.Errorf("failed to marshal options: %w", err)
 	}
 
-	ioConnectorSet, err := utils.NewIOProxy(log.G(ctx), req.GetStdin(), req.GetStdout(), req.GetStderr(), s.vmState.vmSvc.VSockPath(s.vmState.vm), extraData)
+	ioConnectorSet, err := utils.NewIOProxy(log.G(ctx), req.GetStdin(), req.GetStdout(), req.GetStderr(), hypervisorState.vmSvc.VSockPath(hypervisorState.vm), extraData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create IO Proxy: %w", err)
 	}
 
-	res, err := s.taskManager.CreateTask(ctx, req, s.vmState.agentClient, ioConnectorSet)
+	res, err := s.taskManager.CreateTask(ctx, req, hypervisorState.agentClient, ioConnectorSet)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to create task: %w", err)
@@ -344,46 +419,77 @@ func (s *HyperShim) Create(ctx context.Context, req *taskAPI.CreateTaskRequest) 
 		return nil, fmt.Errorf("failed to add FIFOs: %w", err)
 	}
 
+	s.vmState.Store(hypervisorState)
 	return res, nil
 }
 
 func (s *HyperShim) Start(ctx context.Context, req *taskAPI.StartRequest) (*taskAPI.StartResponse, error) {
-	return s.vmState.agentClient.Start(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Start(ctx, req)
 }
 
 func (s *HyperShim) Delete(ctx context.Context, req *taskAPI.DeleteRequest) (*taskAPI.DeleteResponse, error) {
-	log.G(ctx).Error(s.stateRoot)
-	if s.vmState != nil && s.vmState.agentClient != nil {
-		return s.taskManager.DeleteProcess(ctx, req, s.vmState.agentClient)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
 	}
-
-	return nil, errors.New("VM not spawned")
+	resp, err := s.taskManager.DeleteProcess(ctx, req, vm.agentClient)
+	if err == nil {
+		s.removeFIFOs(req.GetID(), req.GetExecID())
+	}
+	return resp, err
 }
 
 func (s *HyperShim) Pids(ctx context.Context, req *taskAPI.PidsRequest) (*taskAPI.PidsResponse, error) {
-	return s.vmState.agentClient.Pids(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Pids(ctx, req)
 }
 
 func (s *HyperShim) Pause(ctx context.Context, req *taskAPI.PauseRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.Pause(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Pause(ctx, req)
 }
 
 func (s *HyperShim) Resume(ctx context.Context, req *taskAPI.ResumeRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.Resume(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Resume(ctx, req)
 }
 
 func (s *HyperShim) Checkpoint(ctx context.Context, req *taskAPI.CheckpointTaskRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.Checkpoint(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Checkpoint(ctx, req)
 }
 
 func (s *HyperShim) Kill(ctx context.Context, req *taskAPI.KillRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.Kill(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Kill(ctx, req)
 }
 
 func (s *HyperShim) Exec(ctx context.Context, req *taskAPI.ExecProcessRequest) (*emptypb.Empty, error) {
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
 	extraData := generateExtraData(s.getAndIncrementPortCount(), nil, req.GetSpec())
 
-	var err error
 	req.Spec, err = protobuf.MarshalAnyToProto(extraData)
 
 	if err != nil {
@@ -391,7 +497,7 @@ func (s *HyperShim) Exec(ctx context.Context, req *taskAPI.ExecProcessRequest) (
 	}
 
 	ioConnectorSet, err := utils.NewIOProxy(log.G(ctx), req.GetStdin(), req.GetStdout(), req.GetStderr(),
-		s.vmState.vmSvc.VSockPath(s.vmState.vm), extraData)
+		vm.vmSvc.VSockPath(vm.vm), extraData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create IO Proxy: %w", err)
 	}
@@ -405,59 +511,108 @@ func (s *HyperShim) Exec(ctx context.Context, req *taskAPI.ExecProcessRequest) (
 		return nil, fmt.Errorf("failed to add FIFOs: %w", err)
 	}
 
-	return s.taskManager.ExecProcess(ctx, req, s.vmState.agentClient, ioConnectorSet)
+	res, err := s.taskManager.ExecProcess(ctx, req, vm.agentClient, ioConnectorSet)
+	if err != nil {
+		s.removeFIFOs(req.GetID(), req.GetExecID())
+	}
+	return res, err
 }
 
 func (s *HyperShim) ResizePty(ctx context.Context, req *taskAPI.ResizePtyRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.ResizePty(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.ResizePty(ctx, req)
 }
 
 func (s *HyperShim) CloseIO(ctx context.Context, req *taskAPI.CloseIORequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.CloseIO(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.CloseIO(ctx, req)
 }
 
 func (s *HyperShim) Update(ctx context.Context, req *taskAPI.UpdateTaskRequest) (*emptypb.Empty, error) {
-	return s.vmState.agentClient.Update(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Update(ctx, req)
 }
 
 func (s *HyperShim) Wait(ctx context.Context, req *taskAPI.WaitRequest) (*taskAPI.WaitResponse, error) {
-	return s.vmState.agentClient.Wait(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Wait(ctx, req)
 }
 
 func (s *HyperShim) Stats(ctx context.Context, req *taskAPI.StatsRequest) (*taskAPI.StatsResponse, error) {
-	return s.vmState.agentClient.Stats(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Stats(ctx, req)
 }
 
 func (s *HyperShim) Connect(ctx context.Context, req *taskAPI.ConnectRequest) (*taskAPI.ConnectResponse, error) {
-	return s.vmState.agentClient.Connect(ctx, req)
+	vm, err := s.readyVM()
+	if err != nil {
+		return nil, err
+	}
+	return vm.agentClient.Connect(ctx, req)
 }
 
 func (s *HyperShim) Shutdown(ctx context.Context, req *taskAPI.ShutdownRequest) (*emptypb.Empty, error) {
-	// vmState being non-nil means that the VM was started
+	// Serialize with Create so shutdown cannot retire an in-flight task.
+	s.createMutex.Lock()
+	defer s.createMutex.Unlock()
+	vm := s.vmState.Load()
 	//nolint:nestif
-	if s.taskManager.ShutdownIfEmpty() && s.vmState != nil {
-		if s.vmState.agentClient != nil {
-			_, err := s.vmState.agentClient.Shutdown(ctx, req)
+	if s.taskManager.ShutdownIfEmpty() && vm != nil {
+		// A restored guest has no reusable state once its last task is
+		// deleted. Reap its owned VMM without waiting for a guest reboot.
+		if vm.vm.Spec.RestorePool != "" {
+			stopCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			if err := vm.vmSvc.Stop(stopCtx, vm.vm); err != nil {
+				return nil, err
+			}
+			select {
+			case <-vm.vmStopped:
+				return &types.Empty{}, nil
+			case <-stopCtx.Done():
+				return nil, stopCtx.Err()
+			}
+		}
+		if vm.agentClient != nil {
+			_, err := vm.agentClient.Shutdown(ctx, req)
 
 			if err != nil {
 				log.G(ctx).WithError(err).Error("failed to shutdown via agent, force killing VM")
 			} else {
-				<-s.vmState.vmStopped
+				<-vm.vmStopped
 			}
 		}
 
-		if err := s.vmState.vmSvc.Stop(ctx, s.vmState.vm); err != nil {
+		if err := vm.vmSvc.Stop(ctx, vm.vm); err != nil {
 			log.G(ctx).WithError(err).Error("failed to stop VM")
 		}
 
 		// Wait again since we might have killed the vm in the error case
-		<-s.vmState.vmStopped
+		<-vm.vmStopped
 	}
 
 	return &types.Empty{}, nil
 }
 
-func (s *HyperShim) Cleanup(_ context.Context) (*taskAPI.DeleteResponse, error) {
+func (s *HyperShim) Cleanup(ctx context.Context) (*taskAPI.DeleteResponse, error) {
+	if err := firecracker.CleanupRestore(ctx, s.stateRoot, s.id); err != nil {
+		return nil, err
+	}
 	return &taskAPI.DeleteResponse{
 		ExitedAt:   protobuf.ToTimestamp(time.Now()),
 		ExitStatus: 128 + uint32(unix.SIGKILL),

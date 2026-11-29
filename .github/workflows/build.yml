@@ -1,48 +1,25 @@
-name: build
+name: Release rehearsal
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: build
-    runs-on: ubuntu-latest
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/check.yml
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0
-          fetch-tags: true
-      - name: calculate version
-        id: calculate-version
-        uses: bitshifted/git-auto-semver@v1
-      - uses: docker/setup-buildx-action@v2
-      - uses: docker/build-push-action@v4
-        with:
-          context: .
-          file: "Dockerfile"
-          tags: hypercore:latest
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          push: false
-      - uses: addnab/docker-run-action@v3
-        with:
-          image: hypercore:latest
-          options: -v ${{ github.workspace }}:/hypercore
-          shell: bash
-          run: /hypercore/scripts/package.sh
-      - name: create tag
+          persist-credentials: false
+      - name: Build package from allowed source files
         run: |
-          git config user.name "GitHub Actions"
-          git config user.email "actions@github.com"
-          git tag ${{ steps.calculate-version.outputs.version-string }}
-          git push origin ${{ steps.calculate-version.outputs.version-string }}
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.calculate-version.outputs.version-string }}
-          fail_on_unmatched_files: true
-          files: hypercore.tar.gz
+          docker build --build-arg HYPERCORE_VERSION="$GITHUB_SHA" -t hypercore-package .
+          mkdir "$RUNNER_TEMP/hypercore-dist"
+          docker run --rm --mount "type=bind,source=$RUNNER_TEMP/hypercore-dist,target=/hypercore" hypercore-package bash /app/scripts/package.sh
+      - name: Verify archive contents
+        run: python3 scripts/check-release.py "$RUNNER_TEMP/hypercore-dist/hypercore.tar.gz"
