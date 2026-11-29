@@ -1,0 +1,23 @@
+syntax = "proto3";
+package hypercore.runtime.v1;
+option go_package = "vistara-node/pkg/api/runtimepb";
+
+service Runtime {
+  rpc Create(CreateRequest) returns (VM);
+  rpc CreateGroup(GroupRequest) returns (VMList);
+  rpc List(Empty) returns (VMList);
+  rpc Exec(Command) returns (CommandResult);
+  rpc ReadFile(FilePath) returns (FileData);
+  rpc WriteFile(FileWrite) returns (Empty);
+  rpc Delete(VM) returns (Empty);
+}
+message Empty {}
+message CreateRequest { string restore_pool = 1; }
+message GroupRequest { uint32 count = 1; string restore_pool = 2; }
+message VM { string id = 1; }
+message VMList { repeated string ids = 1; }
+message Command { string id = 1; repeated string argv = 2; }
+message CommandResult { bytes stdout = 1; bytes stderr = 2; uint32 exit_code = 3; }
+message FilePath { string id = 1; string path = 2; }
+message FileWrite { string id = 1; string path = 2; bytes data = 3; }
+message FileData { bytes data = 1; }

@@ -1,0 +1,44 @@
+name: Linux checks
+on: [push, pull_request, workflow_call]
+
+permissions:
+  contents: read
+
+env:
+  GOTELEMETRY: 'off'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install checksum-verified Gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --output "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          mkdir -p scanner
+          tar -xzf "$archive" -C scanner gitleaks
+          echo "$RUNNER_TEMP/scanner" >> "$GITHUB_PATH"
+      - name: Scan exact revision and commit history
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            python3 scripts/check-publication.py --all HEAD
+          else
+            base=$(git merge-base "$BASE_SHA" HEAD)
+            python3 scripts/check-publication.py "$base" HEAD
+          fi
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: make test-python build snapshot-helper

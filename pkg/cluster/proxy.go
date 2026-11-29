@@ -1,7 +1,9 @@
 package cluster
 
 import (
-	"fmt"
+	"crypto/tls"
+	"errors"
+
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -14,107 +16,134 @@ import (
 )
 
 type ServiceProxy struct {
-	mu                *sync.Mutex
+	bindHost          string // Configured before starting listener goroutines.
+	mu                sync.RWMutex
 	logger            *log.Logger
 	tlsConfig         *TLSConfig
 	proxiedPortMap    map[uint32]struct{}
 	serviceIDPortMaps map[string]map[uint32]string
+	owned             map[string]map[uint32]string
+	remoteTLS         map[string]*http.Transport
 }
-
-type TLSConfig struct {
-	CertFile string
-	KeyFile  string
-}
+type TLSConfig struct{ CertFile, KeyFile string }
 
 func NewServiceProxy(logger *log.Logger, tlsConfig *TLSConfig) (*ServiceProxy, error) {
-	s := &ServiceProxy{
-		logger:            logger,
-		tlsConfig:         tlsConfig,
-		mu:                &sync.Mutex{},
-		proxiedPortMap:    make(map[uint32]struct{}),
-		serviceIDPortMaps: make(map[string]map[uint32]string),
-	}
-
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		addr := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-		port, err := strconv.Atoi(strings.Split(addr.String(), ":")[1])
-		if err != nil {
-			panic(fmt.Errorf("bad address: %s", addr.String()))
-		}
-
-		splitHost := strings.Split(r.Host, ".")
-		if len(splitHost) < 2 {
-			s.logger.Warnf("bad host header: %s", r.Host)
-
-			return
-		}
-		host := splitHost[0]
-		s.logger.Infof("Got request for host %s port %d", host, port)
-		//nolint:nestif
-		if portMap, ok := s.serviceIDPortMaps[host]; ok {
-			if containerAddr, ok := portMap[uint32(port)]; ok {
-				s.logger.Infof("got address %s for service at host %s", containerAddr, r.Host)
-
-				proxiedURL, err := url.Parse("http://" + containerAddr)
-				if err != nil {
-					// this should not happen
-					panic(fmt.Errorf("failed to parse container address %s: %w", containerAddr, err))
-				}
-
-				// TODO construct once per URL
-				httputil.NewSingleHostReverseProxy(proxiedURL).ServeHTTP(w, r)
-			} else {
-				s.logger.Warnf("no port mapped for %d for service %s", port, host)
-			}
-		} else {
-			s.logger.Warnf("no service found for identifier: %s", host)
-		}
-	})
-
-	return s, nil
+	return &ServiceProxy{logger: logger, tlsConfig: tlsConfig, proxiedPortMap: make(map[uint32]struct{}), serviceIDPortMaps: make(map[string]map[uint32]string), owned: make(map[string]map[uint32]string), remoteTLS: make(map[string]*http.Transport)}, nil
 }
 
-func (s *ServiceProxy) Register(hostPort uint32, containerID, containerAddr string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, ok := s.serviceIDPortMaps[containerID]; !ok {
-		s.serviceIDPortMaps[containerID] = make(map[uint32]string)
+func (s *ServiceProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		http.Error(w, "missing listener", http.StatusServiceUnavailable)
+		return
 	}
-	s.serviceIDPortMaps[containerID][hostPort] = containerAddr
+	_, portText, err := net.SplitHostPort(local.String())
+	port, parseErr := strconv.ParseUint(portText, 10, 16)
+	host, _, ok := strings.Cut(r.Host, ".")
+	if err != nil || parseErr != nil || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.mu.RLock()
+	ports, reserved := s.owned[host]
+	if !reserved {
+		ports = s.serviceIDPortMaps[host]
+	}
+	addr := ports[uint32(port)]
+	remoteTLS := s.remoteTLS[host]
+	s.mu.RUnlock()
+	if addr == "" {
+		http.NotFound(w, r)
+		return
+	}
+	scheme := "http"
+	if remoteTLS != nil {
+		scheme = "https"
+	}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: scheme, Host: addr})
+	if remoteTLS != nil {
+		proxy.Transport = remoteTLS
+	}
+	proxy.ServeHTTP(w, r)
+}
 
-	s.logger.Infof("Exposed container ID %s Address %s at host port %d", containerID, containerAddr, hostPort)
-
-	if _, ok := s.proxiedPortMap[hostPort]; ok {
+func (s *ServiceProxy) listenLocked(port uint32) error {
+	if port == 0 || port > 65535 {
+		return errors.New("invalid listener port")
+	}
+	if _, exists := s.proxiedPortMap[port]; exists {
 		return nil
 	}
-
-	s.logger.Infof("Listening on host port: %d", hostPort)
-
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", hostPort))
+	listener, err := net.Listen("tcp", net.JoinHostPort(s.bindHost, strconv.Itoa(int(port))))
 	if err != nil {
-		return fmt.Errorf("failed to listen on port %d: %w", hostPort, err)
+		return err
 	}
-
-	s.proxiedPortMap[hostPort] = struct{}{}
+	s.proxiedPortMap[port] = struct{}{}
 	go func() {
-		defer func() {
-			s.mu.Lock()
-			_ = listener.Close()
-			delete(s.proxiedPortMap, hostPort)
-			s.mu.Unlock()
-		}()
-
+		var err error
 		if s.tlsConfig != nil {
-			if err := http.ServeTLS(listener, nil, s.tlsConfig.CertFile, s.tlsConfig.KeyFile); err != nil {
-				s.logger.WithError(err).Errorf("failed to serve HTTP TLS at port %d", hostPort)
-			}
+			err = http.ServeTLS(listener, s, s.tlsConfig.CertFile, s.tlsConfig.KeyFile)
 		} else {
-			if err := http.Serve(listener, nil); err != nil {
-				s.logger.WithError(err).Errorf("failed to serve HTTP at port %d", hostPort)
-			}
+			err = http.Serve(listener, s)
 		}
+		if err != nil && s.logger != nil {
+			s.logger.Errorf("workload proxy stopped: %v", err)
+		}
+		s.mu.Lock()
+		delete(s.proxiedPortMap, port)
+		s.mu.Unlock()
 	}()
-
 	return nil
+}
+
+func (s *ServiceProxy) Register(port uint32, id, addr string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, owned := s.owned[id]; owned {
+		return nil
+	}
+	if err := s.listenLocked(port); err != nil {
+		return err
+	}
+	if s.serviceIDPortMaps[id] == nil {
+		s.serviceIDPortMaps[id] = make(map[uint32]string)
+	}
+	s.serviceIDPortMaps[id][port] = addr
+	return nil
+}
+
+// publishOwned routes an ingress-owned hostname independently of peer broadcasts.
+// The caller supplies addresses derived from the selected member or local runtime.
+func (s *ServiceProxy) publishOwned(id string, ports map[uint32]string) error {
+	return s.publishRoute(id, ports, "")
+}
+
+func (s *ServiceProxy) publishRoute(id string, ports map[uint32]string, tlsName string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for port := range ports {
+		if err := s.listenLocked(port); err != nil {
+			return err
+		}
+	}
+	if old := s.remoteTLS[id]; old != nil {
+		old.CloseIdleConnections()
+		delete(s.remoteTLS, id)
+	}
+	if tlsName != "" {
+		s.remoteTLS[id] = &http.Transport{TLSClientConfig: &tls.Config{ServerName: tlsName, MinVersion: tls.VersionTLS12}}
+	}
+	s.owned[id] = ports
+	delete(s.serviceIDPortMaps, id)
+	return nil
+}
+
+func (s *ServiceProxy) forgetOwned(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old := s.remoteTLS[id]; old != nil {
+		old.CloseIdleConnections()
+		delete(s.remoteTLS, id)
+	}
+	s.owned[id] = nil
 }

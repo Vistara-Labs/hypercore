@@ -3,8 +3,10 @@ package cluster
 import (
 	"context"
 	"encoding/json"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"net/http"
-	"os"
 
 	pb "vistara-node/pkg/proto/cluster"
 
@@ -19,13 +21,13 @@ type server struct {
 }
 
 func (s *server) Spawn(_ context.Context, req *pb.VmSpawnRequest) (*pb.VmSpawnResponse, error) {
-	s.logger.Infof("Received spawn request: %v", req)
+	s.logger.Info("Received spawn request")
 
 	return s.agent.SpawnRequest(req)
 }
 
 func (s *server) Stop(_ context.Context, req *pb.VmStopRequest) (*pb.Node, error) {
-	s.logger.Infof("Received stop request: %v", req)
+	s.logger.Info("Received stop request")
 
 	return s.agent.StopRequest(req)
 }
@@ -36,10 +38,10 @@ func (s *server) List(_ context.Context, _ *pb.VmQueryRequest) (*pb.NodesStateRe
 	return s.agent.nodeStates(), nil
 }
 
-func (s *server) Logs(_ context.Context, req *pb.VmLogsRequest) (*pb.VmLogsResponse, error) {
-	s.logger.Infof("Received logs request: %v", req)
+func (s *server) Logs(ctx context.Context, req *pb.VmLogsRequest) (*pb.VmLogsResponse, error) {
+	s.logger.Info("Received logs request")
 
-	return s.agent.LogsRequest(req.GetId())
+	return s.agent.logsRequest(ctx, req.GetId())
 }
 
 func writeResponse(w http.ResponseWriter, response interface{}, err error) {
@@ -59,7 +61,17 @@ func writeResponse(w http.ResponseWriter, response interface{}, err error) {
 }
 
 func NewServer(logger *log.Logger, agent *Agent) (*http.ServeMux, *grpc.Server) {
-	grpcServer := grpc.NewServer()
+	var opts []grpc.ServerOption
+	if agent.placement != nil {
+		opts = append(opts, grpc.UnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+			values := metadata.ValueFromIncomingContext(ctx, "authorization")
+			if len(values) != 1 || !agent.placement.allowed(values[0]) {
+				return nil, status.Error(codes.Unauthenticated, "authentication required")
+			}
+			return next(ctx, req)
+		}))
+	}
+	grpcServer := grpc.NewServer(opts...)
 	server := &server{
 		logger: logger,
 		agent:  agent,
@@ -89,10 +101,21 @@ func NewServer(logger *log.Logger, agent *Agent) (*http.ServeMux, *grpc.Server) 
 	})
 	mux.HandleFunc("/logs", func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("id")
-		// TODO sanitize id
-		logs, err := os.ReadFile("/tmp/hypercore/" + id)
+		logs, err := readWorkloadLog(workloadLogDir, id)
 		writeResponse(w, string(logs), err)
 	})
 
+	if agent.placement != nil {
+		agent.registerGroups(mux)
+		guarded := http.NewServeMux()
+		guarded.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			if !localAddress(r.RemoteAddr) || !agent.placement.allowed(r.Header.Get("Authorization")) {
+				http.Error(w, "authentication required", 401)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		})
+		return guarded, grpcServer
+	}
 	return mux, grpcServer
 }

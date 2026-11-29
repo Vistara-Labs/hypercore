@@ -24,9 +24,15 @@ func CreateConfig(opts ...ConfigOption) (*VmmConfig, error) {
 
 func WithMicroVM(vm *models.MicroVM, vsockPath string) ConfigOption {
 	return func(cfg *VmmConfig) error {
-		mac, ip, err := network.GetLinkMacIP("eth0")
+		mac, addr, err := network.GetLinkMacIPNet("eth0")
 		if err != nil {
 			return fmt.Errorf("failed to get link IP: %w", err)
+		}
+		// Use the gateway and prefix the network setup installed. Deriving them
+		// from the guest address (x.y.z.1, classful /8) breaks past the first /24.
+		gw, err := network.DefaultGateway()
+		if err != nil {
+			return fmt.Errorf("failed to get default gateway: %w", err)
 		}
 
 		cfg.MachineConfig = MachineConfig{
@@ -41,11 +47,6 @@ func WithMicroVM(vm *models.MicroVM, vsockPath string) ConfigOption {
 				HostDevName: "tap0",
 				GuestMAC:    mac.String(),
 			},
-		}
-
-		cfg.Mmds = &MMDSConfig{
-			Version:           MMDSVersion1,
-			NetworkInterfaces: []string{cfg.NetDevices[0].IfaceID},
 		}
 
 		cfg.BlockDevices = []BlockDeviceConfig{
@@ -70,13 +71,8 @@ func WithMicroVM(vm *models.MicroVM, vsockPath string) ConfigOption {
 			UDSPath:  vsockPath,
 		}
 
-		ifaceIP := ip.String()
-		// 192.168.127.X -> 192.168.127.1
-		ip[3] = 1
-		routeIP := ip.String()
-
 		kernelCmdLine := DefaultKernelCmdLine()
-		kernelCmdLine.Set("ip", fmt.Sprintf("%s::%s:%s::eth0::%s", ifaceIP, routeIP, network.MaskToString(ip.DefaultMask()), "1.1.1.1"))
+		kernelCmdLine.Set("ip", network.GuestIPArg(addr, gw))
 		kernelArgs := kernelCmdLine.String()
 
 		bootSourceConfig := BootSourceConfig{

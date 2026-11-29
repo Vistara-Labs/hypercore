@@ -30,8 +30,9 @@ type Config struct {
 }
 
 type Service struct {
-	config *Config
-	fs     afero.Fs
+	restored *snapshotVMM
+	config   *Config
+	fs       afero.Fs
 }
 
 // *services.MicroVMService
@@ -42,7 +43,10 @@ func New(cfg *Config, fs afero.Fs) ports.MicroVMService {
 	}
 }
 
-func (f *Service) Start(_ context.Context, vm *models.MicroVM, completionFn func(error)) (retErr error) {
+func (f *Service) Start(ctx context.Context, vm *models.MicroVM, completionFn func(error)) (retErr error) {
+	if vm.Spec.RestorePool != "" {
+		return f.restore(ctx, vm, completionFn)
+	}
 	if vm.Spec.Kernel == "" || vm.Spec.RootfsPath == "" || vm.Spec.HostNetDev == "" || vm.Spec.GuestMAC == "" || vm.Spec.ImagePath == "" {
 		return errors.New("missing fields from model")
 	}
@@ -61,15 +65,8 @@ func (f *Service) Start(_ context.Context, vm *models.MicroVM, completionFn func
 	if err = vmState.SetConfig(config); err != nil {
 		return fmt.Errorf("saving firecracker config %w", err)
 	}
-	meta := &Metadata{}
-
-	if err = vmState.SetMetadata(meta); err != nil {
-		return fmt.Errorf("saving firecracker metadata %w", err)
-	}
-
 	args := []string{"--boot-timer", "--no-api"}
 	args = append(args, "--config-file", vmState.ConfigPath())
-	args = append(args, "--metadata", vmState.MetadataPath())
 
 	cmd := firecracker.VMCommandBuilder{}.
 		WithBin(f.config.FirecrackerBin).
@@ -153,7 +150,20 @@ func (f *Service) VSockPath(vm *models.MicroVM) string {
 	return NewState(vm.ID, f.config.StateRoot, f.fs).VSockPath()
 }
 
-func (f *Service) Stop(_ context.Context, vm *models.MicroVM) error {
+func (f *Service) Stop(ctx context.Context, vm *models.MicroVM) error {
+	if f.restored != nil {
+		vmm := f.restored
+		if err := vmm.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			return err
+		}
+		select {
+		case <-vmm.done:
+			vmm.api.CloseIdleConnections()
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for restored VMM exit: %w", ctx.Err())
+		}
+		return NewState(vm.ID, f.config.StateRoot, f.fs).Delete()
+	}
 	vmState := NewState(vm.ID, f.config.StateRoot, f.fs)
 
 	pid, err := vmState.PID()

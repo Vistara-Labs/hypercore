@@ -93,6 +93,10 @@ message VmSpawnRequest {
     map<uint32, uint32> ports = 4;
     bool dry_run = 5;
     repeated string env = 6;
+    // Empty or runc selects the existing container runtime.
+    string runtime = 7;
+    string group_id = 8;
+    string role = 9;
 }
 
 message VmStopRequest {
@@ -103,6 +107,9 @@ message WorkloadState {
     string id = 1;
     VmSpawnRequest source_request = 2;
     WorkloadProof proof = 3;
+    string ip = 4;
+    string swarm_id = 5;
+    string role = 6;
 }
 
 message NodeStateResponse {

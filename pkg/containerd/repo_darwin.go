@@ -1,3 +1,4 @@
+//go:build darwin
 // +build darwin
 
 package containerd
@@ -15,9 +16,11 @@ import (
 // Stub implementations for Mac - cluster commands don't need full containerd functionality
 
 type CreateContainerOpts struct {
-	ImageRef    string
-	Snapshotter string
-	Runtime     struct {
+	RecordGuestIP bool
+	TaskID        string // Optional canonical ID for idempotent, locally owned placements.
+	ImageRef      string
+	Snapshotter   string
+	Runtime       struct {
 		Name    string
 		Options interface{}
 	}

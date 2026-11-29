@@ -14,6 +14,23 @@ bin/
 # direnv files:
 .envrc
 
+# Local credentials and runtime configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+hac.toml
+.netrc
+.npmrc
+application_default_credentials.json
+id_rsa
+id_ed25519
+*.key
+*.pem
+*.p12
+*.pfx
+
 # vim swp files
 *.swp
 
@@ -25,3 +42,8 @@ coverage.txt
 
 .DS_Store
 .vagrant
+
+# Python bytecode and local archives
+__pycache__/
+*.py[cod]
+*.tgz
