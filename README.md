@@ -48,13 +48,19 @@ Add `?stream=1` to the exec URL to receive stdout as newline-delimited JSON whil
 
 ## Run it on your own box
 
-You need an x86-64 Linux host with `/dev/kvm`, Go, and a guest root filesystem (squashfs) with the Vistara guest agent and runc, built with the [upstream image recipe](https://github.com/Vistara-Labs/firecracker-containerd/tree/1287a7cb7490/tools/image-builder).
+**Requirements**
+- An x86-64 Linux host with KVM (`ls -l /dev/kvm`) and Go 1.23 or later.
+- Host tools: `ip`, `nft`, `iptables`, `dmsetup`, `losetup`, `blockdev`, `mkfs.ext4`, `bc`.
+- A guest root filesystem (squashfs) with the Vistara guest agent and runc, built with the [upstream image recipe](https://github.com/Vistara-Labs/firecracker-containerd/tree/1287a7cb7490/tools/image-builder).
+
+`scripts/install-local.py` installs Firecracker 1.8.0, containerd, runc, the CNI plugins and the pinned 5.10 guest kernel, all checksum-verified. `hypercore-containerd` starts containerd with a devmapper thin pool backed by sparse files under `/var/lib/hypercore`.
 
 ```sh
+git clone https://github.com/Vistara-Labs/hypercore.git && cd hypercore
 make build snapshot-helper
 # Add the restore helper to the guest image, so warm-pool guests can be snapshotted and restored
 sudo scripts/prepare-snapshot-rootfs.sh rootfs.img rootfs-snapshot.img bin/hypercore-restore-init
-# Install the build, Firecracker 1.8.0, the pinned 5.10 kernel and the image into /opt/hypercore
+# Install the build, Firecracker, containerd, the kernel and the image into /opt/hypercore
 sudo python3 scripts/install-local.py --binary bin/containerd-shim-hypercore-example \
   --binary-sha256 "$(sha256sum bin/containerd-shim-hypercore-example | cut -d' ' -f1)" \
   --rootfs rootfs-snapshot.img --rootfs-sha256 "$(sha256sum rootfs-snapshot.img | cut -d' ' -f1)"
@@ -72,31 +78,9 @@ sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-fil
 
 Each warm guest uses 512 MiB, and `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free. More detail: [docs/runtime-api.md](docs/runtime-api.md).
 
-## Usage
+### Low-level CLI
 
-- [Single-node HTTP and gRPC API, warm pools, and the TypeScript and Python clients](docs/runtime-api.md)
-
-- [Joining the hypercore cluster](docs/cluster.md)
-
-- [Spawning applications on hypercore](docs/spawning.md)
-
-## Getting Started
-
-### Linux KVM development setup
-
-Use an x86-64 Linux host with KVM and Go 1.23 or later.
-
-```bash
-ls -l /dev/kvm
-git clone https://github.com/vistara-labs/hypercore.git
-cd hypercore
-make build
-go test ./...
-```
-
-The Firecracker path requires a host kernel with device mapper thin provisioning, a Firecracker executable at `/usr/bin/firecracker`, containerd, CNI plugins and the built Hypercore shim. The repository's `scripts/containerd.sh` starts its own containerd with a devmapper snapshotter at `/var/lib/hypercore/containerd.sock`. Put the shim and helper binaries in `/opt/hypercore/bin`. Run the script as root in a separate terminal.
-
-The guest needs a kernel and a root filesystem with overlay-init, the matching Vistara VM agent, and runc. The workload image referenced by `ref` is pulled separately. To run the CLI directly, create `hac.toml` in the directory where you run it. Fill in the host interface shown by `ip -4 route show default`.
+Without the API, the CLI creates one VM from a `hac.toml` in the current directory. Set `interface` to the host interface shown by `ip -4 route show default`.
 
 ```toml
 [hardware]
@@ -108,50 +92,54 @@ ref = "docker.io/library/alpine@sha256:029a752048e32e843bd6defe3841186fb8d19a28d
 interface = "<host interface>"
 ```
 
-```bash
-sudo ./bin/hypercore spawn --provider firecracker
-# Use the ID returned by a successful spawn.
-sudo ./bin/hypercore attach "$vm_id"
-sudo ./bin/hypercore stop "$vm_id"
+```sh
+sudo hypercore spawn --provider firecracker   # use the VM ID it returns
+sudo hypercore attach "$vm_id"
+sudo hypercore stop "$vm_id"
 ```
 
-### Architecture Overview
+## Use it with agents
 
-- [**Hypercore CLI**](internal/hypercore): The CLI helps perform actions like creating VMs, attaching to them, and cleaning them up, leveraging [`containerd`](https://github.com/containerd/containerd) for pulling images, invoking the `devmapper` snapshotter, and talking with the shim
+- Python: [`sdk/python/hypercore.py`](sdk/python/hypercore.py), a single-file `/v1` client (create, exec, streamed exec, files, delete).
+- TypeScript: [`sdk/typescript/hypercore.ts`](sdk/typescript/hypercore.ts), the same API for Node.
+- An MCP server so Claude, Codex and other agents can use Hypercore VMs as tools is planned; it does not exist yet.
 
-- [**Hypercore Shim**](pkg/shim): The shim manages the whole VM lifecycle, from provisioning the VM, communicating with the agent, and cleaning up the VM and it's associated resources
+## How it works
 
-- [**VM Agent**](https://github.com/Vistara-Labs/firecracker-containerd/tree/feat-hypercore): The agent is responsible for spawning tasks inside the VM, proxying IO over VSOCK, and handling various API requests defined by containerd. Internally, all actions are directly or indirectly handed off to `runc` for another layer of sandboxing
-
-This diagram shows how various components interact to spawn a VM:
-
-```
-               TTRPC                       TTRPC                                 TTRPC/VSOCK                               TTRPC
-Hypercore CLI <-----> containerd <-----------------------> Hypercore Shim <-------------------------> VM Agent <----------------------------> runc
-                       ` Pull image                         ` Create TAP device for networking         ` Prepare the environment
-                                                                                                         for runc by mounting the snapshot
-                       ` Invoke snapshotter for raw image   ` Spawn the VM with relevant config/args   ` Forward API requests to runc
-                                                              including network interface details      ` Proxy IO for attaching to / spawning
-                                                              and attaching the image snapshot           tasks, forwarding logs, etc.
-                                                              as a mountable block device
-                       ` Spawn shim to create VM
+```mermaid
+flowchart LR
+    A["/v1 API"] --> W["Warm pool<br/>(hypercore warm serve)"]
+    W --> C[containerd]
+    C --> S[Hypercore shim]
+    S --> F[Firecracker microVM]
+    F --> G[Guest agent]
+    G --> R[runc]
 ```
 
-### Contributing
+- **Warm pool.** `hypercore warm serve` keeps guests restored and running, so `POST /v1/vms` leases one instead of booting it, and `DELETE` destroys it.
+- **Snapshot restore.** Pool guests restore from a clean Firecracker snapshot, each with its own identity and private disk. Guests that need the network are booted cold instead (`warm serve --boot-cold`).
+- **nftables isolation.** A host policy drops guest traffic to cloud metadata, the host and other guests by default.
 
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are greatly appreciated.
+The shim creates the TAP device and starts the VM with the image snapshot attached as a block device. The guest agent talks to the shim over vsock and runs commands through runc.
 
+## Docs
 
-1. Fork the Project
-2. Create your Feature Branch (git checkout -b feature/hypespacecore)
-3. Commit your Changes (git commit -m 'Add some hypespacecore')
-4. Push to the Branch (git push origin feature/hypespacecore)
-5. Open a Pull Request
+- [Runtime API](docs/runtime-api.md): `/v1` over HTTP and gRPC, warm pools, streamed exec
+- [Benchmarks](docs/benchmarks.md): measured numbers, hardware and how to reproduce them
+- [Live demo](demos/live-swarm/README.md): the 100-agent run in the video
+- [Cluster](docs/cluster.md): joining several hosts
+- [Spawning applications](docs/spawning.md)
 
-### Acknowledgments
+## Contributing
 
-1. Inspired by and builds upon concepts from the Flintlock project.
-2. Thanks to all contributors who participate in this project.
+Open an issue first for anything bigger than a small fix, so we can agree on the approach.
+Run `make prepush` before you push; the real-VM tests in `tests/` need a host with `/dev/kvm`.
+PRs are welcome.
+
+## Acknowledgments
+
+- Inspired by and builds on concepts from [Flintlock](https://github.com/liquidmetal-dev/flintlock).
+- The guest agent comes from Vistara's fork of [firecracker-containerd](https://github.com/Vistara-Labs/firecracker-containerd).
 
 ## License
 
