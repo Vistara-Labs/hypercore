@@ -23,6 +23,9 @@ func randomManifest(r *rand.Rand) (*Manifest, Timings) {
 					t.Tests[pkg.ImportPath] = map[string]float64{}
 				}
 				t.Tests[pkg.ImportPath][name] = r.ExpFloat64() * 0.5
+				if r.Intn(4) == 0 {
+					t.Tests[pkg.ImportPath][name] = 0 // reported as 0.00s
+				}
 			}
 		}
 		m.Packages = append(m.Packages, pkg)

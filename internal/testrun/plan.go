@@ -113,7 +113,9 @@ func Plan(m *Manifest, n int, t Timings, md Model) ([]Shard, error) {
 		for _, ti := range order {
 			best := 0
 			for g := 1; g < pc.parts; g++ {
-				if load[g] < load[best] {
+				// Ties (tests recorded at 0.00s) go to the part with fewer tests,
+				// so every part gets at least one test.
+				if load[g] < load[best] || (load[g] == load[best] && len(groups[g]) < len(groups[best])) {
 					best = g
 				}
 			}
@@ -122,6 +124,9 @@ func Plan(m *Manifest, n int, t Timings, md Model) ([]Shard, error) {
 		}
 		var others []string
 		for g := 1; g < pc.parts; g++ {
+			if len(groups[g]) == 0 {
+				continue // an empty Run would run the whole package again
+			}
 			sort.Strings(groups[g])
 			others = append(others, groups[g]...)
 			all = append(all, Unit{Pkg: pc.idx, Run: groups[g], Predicted: load[g] + md.Overhead})

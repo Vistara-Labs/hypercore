@@ -103,6 +103,7 @@ func fixture(t *testing.T) (*Manifest, string) {
 // /v1 API. Faults injects a failure into chosen attempts.
 type localGuests struct {
 	root    string
+	tmp     string // scratch base in scripts; each exec gets its own copy, like a guest's /tmp
 	env     []string
 	n       atomic.Int64
 	mu      sync.Mutex
@@ -146,7 +147,11 @@ func (g *localGuests) ExecStream(ctx context.Context, _ string, argv []string, l
 			return 0, err
 		}
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	script := argv[2]
+	if g.tmp != "" {
+		script = strings.ReplaceAll(script, g.tmp, fmt.Sprintf("%s/exec-%d", g.tmp, k))
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1], script)
 	cmd.Env = append(os.Environ(), g.env...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -182,8 +187,9 @@ func runFixture(t *testing.T, m *Manifest, root string, g *localGuests, n int) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	g.tmp = t.TempDir()
 	r := &Runner{Guests: g, Pool: "suite", Manifest: m, Shards: shards, Retries: 1, ShardTimeout: time.Minute,
-		Script: ScriptOptions{Root: root, Tmp: t.TempDir(), TestTimeout: time.Minute}}
+		Script: ScriptOptions{Root: root, Tmp: g.tmp, TestTimeout: time.Minute}}
 	res := r.Run(context.Background())
 	if len(g.live) != 0 {
 		t.Fatalf("guests left running: %v", g.live)
