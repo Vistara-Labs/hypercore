@@ -24,10 +24,9 @@ https://github.com/user-attachments/assets/4c4a0b6d-b549-4f61-b3bc-cc055de6d83b
 
 ## 100 agents, live
 
-One click launches 102 microVMs: 100 agents run the Go standard library's test suite five times over, while a rogue agent tries to reach cloud metadata, the host API and a peer. Create time was 6.3 ms median (11.5 ms max), all 10,975 results matched a host reference run test-for-test, and the rogue reached none of its targets, all in 11.0 s from click to final state.
+One click launches 102 microVMs: 100 agents run the tests of 69 Go standard-library packages (2,195 tests, `-test.short`) five times over, while a rogue agent tries to reach cloud metadata, the host API and a peer. Create time was 6.3 ms median (11.5 ms max), all 10,975 results matched a host reference run test-for-test, and the rogue reached none of its targets, all in 11.0 s from click to final state.
 
 Numbers and hardware: [docs/benchmarks.md](docs/benchmarks.md). Run it yourself: [demos/live-swarm](demos/live-swarm/README.md).
-<!-- video link added at launch -->
 
 ## Quickstart (`/v1`)
 
