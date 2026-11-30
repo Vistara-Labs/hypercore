@@ -34,6 +34,12 @@ The harness measures:
 | `gpu/serve.sh`, `gpu/bench.sh` | vLLM on the GPU VM (pinned image and model revision), and `vllm bench serve` at concurrency 1, 32, 64 and 100 |
 | `box/build-guest.sh`, `box/pool.sh`, `box/egress.sh`, `box/check25.sh` | guest image, pool lifecycle, allowlist, and the teardown check between takes |
 
+## Box requirements found on the first real run
+- **Devmapper base size:** containerd's devmapper `base_image_size` must be at least 2GB. The guest is Node plus Chromium, and 512MB fails to unpack.
+- **WebGL package:** the guest needs Alpine's `chromium-swiftshader` package. Without it, Chromium has no software WebGL.
+- **Host CPU:** 100 Chromium checks on 16 vCPUs push page loads towards 60 s. The check deadline is 150 s (`HC_CHECK_TIMEOUT_S`).
+- **Local images:** `warm serve --boot-cold` uses a locally built, digest-pinned image (`hypercore image extend`) without a registry.
+
 ## Local test (no GPU, no VMs)
 ```
 python3 -I host/mock_model.py --port 8790 &

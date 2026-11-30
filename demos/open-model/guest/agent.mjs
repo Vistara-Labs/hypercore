@@ -76,7 +76,7 @@ function extractHtml(text) {
 }
 
 function check() {
-  const r = spawnSync(process.execPath, [join(HERE, "check.mjs"), APP, OUT], { encoding: "utf8", timeout: 90000, env: process.env });
+  const r = spawnSync(process.execPath, [join(HERE, "check.mjs"), APP, OUT], { encoding: "utf8", timeout: (+(process.env.HC_CHECK_TIMEOUT_S || 150) + 30) * 1000, env: process.env });
   try { return JSON.parse(r.stdout.trim().split("\n").pop()); }
   catch { return { ok: false, fatal: `checker crashed: ${(r.stderr || r.error || "").toString().slice(-300)}`, checks: {}, errors: [] }; }
 }
@@ -106,7 +106,11 @@ try {
     // Feedback keeps the context small: system + spec + the last file + this round's errors only.
     const why = [...(ck.reasons || []), ck.fatal].filter(Boolean).join("; ");
     const errs = (ck.errors || []).join("\n");
-    const fb = `The page failed the checks: ${why}.\n${errs ? "Console errors:\n" + errs + "\n" : ""}Fix it. Reply with only the complete corrected index.html in one \`\`\`html block.`.slice(0, MAX_TOOL_CHARS);
+    // Generic hints for the two visual checks, which carry no console error to go on.
+    const hints = [];
+    if (ck.checks && ck.checks.not_blank === false) hints.push("The canvas rendered as one flat colour. Common causes: the camera is inside or behind geometry or looking away from the scene, fog far too dense for the scene size, objects outside the camera near/far range, no lights for lit materials, or renderer.render not called every frame.");
+    if (ck.checks && ck.checks.not_blank !== false && ck.checks.animated === false) hints.push("Two frames 1 s apart were identical. Animate something visible every frame with requestAnimationFrame or renderer.setAnimationLoop.");
+    const fb = `The page failed the checks: ${why}.\n${hints.length ? hints.join("\n") + "\n" : ""}${errs ? "Console errors:\n" + errs + "\n" : ""}Fix it. Reply with only the complete corrected index.html in one \`\`\`html block.`.slice(0, MAX_TOOL_CHARS);
     const userContent = task.vision && existsSync(join(OUT, "shot.png"))
       ? [{ type: "text", text: fb + "\nThe attached image is a screenshot of what rendered." },
          { type: "image_url", image_url: { url: "data:image/png;base64," + readFileSync(join(OUT, "shot.png")).toString("base64") } }]

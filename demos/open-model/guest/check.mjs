@@ -16,6 +16,9 @@ const THREE_DIR = process.env.THREE_DIR || "/opt/three";
 const SIZE = 320, MIN_STDDEV = 6, MIN_DIFF = 0.4, SETTLE_MS = 1500, CLIP_MS = 4000;
 const CHROME = process.env.CHROME || ["/usr/bin/chromium-browser", "/usr/bin/chromium",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
+// Software WebGL. Chromium >= ~133 takes swiftshader-webgl; older builds (Alpine 3.20 ships 131) take
+// --use-gl=angle --use-angle=swiftshader. HC_GL_FLAGS (space separated) overrides for a given guest image.
+const GL_FLAGS = (process.env.HC_GL_FLAGS || "--use-angle=swiftshader-webgl --enable-unsafe-swiftshader").split(" ").filter(Boolean);
 const T0 = Date.now(), ms = () => Date.now() - T0;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".png": "image/png", ".json": "application/json" };
 
@@ -63,7 +66,7 @@ const meanDiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += 
 // ---- Chrome over a CDP pipe ----
 const profile = await mkdtemp(join(tmpdir(), "chk-"));
 const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--no-first-run",
-  "--no-sandbox", "--disable-dev-shm-usage", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+  "--no-sandbox", "--disable-dev-shm-usage", ...GL_FLAGS, "--ignore-gpu-blocklist",
   "--disable-extensions", "--disable-background-networking", "--mute-audio", "--hide-scrollbars", `--window-size=${SIZE},${SIZE}`, "about:blank"],
   { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
 let chromeErr = ""; chrome.stderr.on("data", d => { chromeErr = (chromeErr + d).slice(-2000); });
@@ -84,7 +87,10 @@ const sleep = t => new Promise(r => setTimeout(r, t));
 
 const errors = [];
 const result = { ok: false, url: URL_, checks: {}, errors, timings: {} };
-const deadline = setTimeout(() => finish("check timed out after 60 s"), 60000);
+// Deadline for the whole check. Under load (100 Chromiums on a 16 vCPU host) page load alone reached ~60 s,
+// so 60 s timed out code that was fine; HC_CHECK_TIMEOUT_S overrides.
+const CHECK_S = +(process.env.HC_CHECK_TIMEOUT_S || 150);
+const deadline = setTimeout(() => finish(`check timed out after ${CHECK_S} s`), CHECK_S * 1000);
 async function finish(fatal) {
   if (fatal) { result.ok = false; result.fatal = fatal; }
   result.timings.total_ms = ms();
@@ -133,13 +139,15 @@ try {
     c.not_blank ? null : `canvas looks blank (luma stddev ${c.stddev} <= ${MIN_STDDEV})`, c.animated ? null : `not animated (frame diff ${c.frame_diff} <= ${MIN_DIFF} over 1 s)`].filter(Boolean);
   result.timings.checks_ms = ms();
   if (result.ok) { // 4 s clip of the live canvas, recorded in the page itself (MediaRecorder, VP8/VP9 WebM)
-    const clip = await ev(`(async () => { const cv = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    const recordClip = () => ev(`(async () => { const cv = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
       const st = cv.captureStream(25), mt = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 600000 }), parts = [];
       rec.ondataavailable = e => e.data.size && parts.push(e.data);
       const done = new Promise(r => rec.onstop = r); rec.start(500); await new Promise(r => setTimeout(r, ${CLIP_MS})); rec.stop(); await done;
       const u8 = new Uint8Array(await new Blob(parts, { type: mt }).arrayBuffer()); let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768));
       return { mime: mt, b64: btoa(s) }; })()`).catch(e => ({ error: String(e) }));
+    // A CPU-starved page can hand MediaRecorder no frames; try once more before giving up on the clip.
+    let clip = await recordClip(); if (!clip?.b64) clip = await recordClip();
     if (clip?.b64) { await writeFile(join(OUT, "clip.webm"), Buffer.from(clip.b64, "base64")); result.clip = { mime: clip.mime, bytes: Math.round(clip.b64.length * 3 / 4) }; }
     else result.clip = { error: clip?.error || "no clip" };
     result.timings.clip_ms = ms();

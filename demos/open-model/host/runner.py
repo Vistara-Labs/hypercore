@@ -123,7 +123,9 @@ class Run:
                     (d / dst).write_bytes(b)
             if (d / "result.json").exists():
                 rec["guest_result"] = json.loads((d / "result.json").read_text())
-            rec["ok"] = bool(final.get("ok")) and (d / "clip.webm").exists()
+            # Pass = the in-guest check passed (the spec's criteria). The clip is for the video only; a missing clip
+            # is counted separately (harness v1 in Take 2 required it, which turned 7 passes into failures).
+            rec["ok"] = bool(final.get("ok")); rec["clip"] = (d / "clip.webm").exists()
             rec["reason"] = final.get("reason") or (None if rec["ok"] else (err or f"exit {rc}, no result"))
         except Exception as e:
             rec["reason"] = f"host: {str(e)[:300]}"
@@ -133,7 +135,7 @@ class Run:
             rec["t_end"] = round(time.time() - self.t_go, 3); rec["wall_ms"] = round((time.time() - t0) * 1000)
             mark("done" if rec["ok"] else "failed", reason=rec.get("reason"))
             with self.lock:
-                tile["ms"] = rec["wall_ms"]; tile["clip"] = rec["ok"]; self.results[i] = rec
+                tile["ms"] = rec["wall_ms"]; tile["clip"] = bool(rec["ok"] and rec.get("clip")); self.results[i] = rec
                 if all(r is not None for r in self.results):
                     self.finish()
 
@@ -251,7 +253,7 @@ class Run:
         hosted, hosted_tok = self.hosted_cost(wall, {"prompt": tok["prompt_tokens"], "cached": tok["cached_tokens"], "completion": tok["completion_tokens"]})
         ours = (self.a.gpu_per_hour + self.a.box_per_hour) * wall / 3600
         summary = {
-            "title": self.a.title, "agents": len(res), "passed": len(ok), "failed": len(res) - len(ok),
+            "title": self.a.title, "agents": len(res), "passed": len(ok), "failed": len(res) - len(ok), "passed_without_clip": sum(1 for r in ok if not r.get("clip")),
             "span": "first lease request -> last agent finished (checked, files copied, guest released)",
             "wall_seconds": round(wall, 2), "build_ms": {"p50": p(walls, .5), "max": walls[-1] if walls else None},
             "rounds_to_pass": {str(n): sum(1 for r in ok if r.get("guest", {}).get("rounds") == n) for n in (1, 2, 3)},

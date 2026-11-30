@@ -12,9 +12,9 @@ if [ ! -x $C/apk.static ]; then
   APKV=$(curl -s $ALP/main/x86_64/APKINDEX.tar.gz | tar xzO APKINDEX | awk '/^P:apk-tools-static$/{f=1} f&&/^V:/{print substr($0,3); f=0}')
   curl -sfo $C/apk-static.apk $ALP/main/x86_64/apk-tools-static-$APKV.apk && tar xzf $C/apk-static.apk -C $C sbin/apk.static 2>/dev/null; mv $C/sbin/apk.static $C/apk.static
 fi
-# Chromium and fonts from the official Alpine 3.20 repos, signature-checked against Alpine's keys.
+# Chromium (+ its SwiftShader subpackage: Alpine ships software WebGL separately) and fonts from the official Alpine 3.20 repos, signature-checked against Alpine's keys.
 mkdir -p $R/etc/apk/keys; curl -sf $ALP/main/x86_64/APKINDEX.tar.gz >/dev/null
-$C/apk.static -X $ALP/main -X $ALP/community -U --root $R --initdb --arch x86_64 --allow-untrusted --no-scripts add chromium font-dejavu 2>&1 | tail -3
+$C/apk.static -X $ALP/main -X $ALP/community -U --root $R --initdb --arch x86_64 --allow-untrusted --no-scripts add chromium chromium-swiftshader font-dejavu 2>&1 | tail -3
 $C/apk.static --root $R info -v 2>/dev/null | grep -E '^chromium-[0-9]' | tee $C/chromium-version
 rm -rf $R/var/cache/apk/* $R/dev $R/proc $R/sys $R/lib/apk/db/lock
 # three.js r187 from the npm registry, pinned by sha256 (same tarball the harness was tested with).
