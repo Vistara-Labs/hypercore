@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script></head><body>
+<script type="module">
+import * as THREE from "three";
+const r = new THREE.WebGLRenderer({antialias:true}); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x203050);
+const cam = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
+scene.add(new THREE.HemisphereLight(0xffeedd, 0x223344, 1.2)); const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(3,5,2); scene.add(sun);
+const island = new THREE.Mesh(new THREE.CylinderGeometry(2, 1.2, 1, 7), new THREE.MeshStandardMaterial({color:0x55aa55, flatShading:true})); scene.add(island);
+const fox = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 5), new THREE.MeshStandardMaterial({color:0xff8833})); fox.position.y = 0.9; scene.add(fox);
+function tick(t){ t=1; cam.position.set(Math.cos(t*.5)*6, 3, Math.sin(t*.5)*6); cam.lookAt(0,0.5,0); fox.position.x = Math.sin(t)*1.2; r.render(scene, cam); requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+</script></body></html>

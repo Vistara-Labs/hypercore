@@ -1,0 +1,1602 @@
+[
+ {
+  "agent": "w-001",
+  "setting": "robot junkyard",
+  "mood": "dreamy",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "owl",
+  "time": "night",
+  "shape": "floating island",
+  "label": "dreamy robot junkyard · owl · night",
+  "prompt": "A dreamy robot junkyard on a floating island, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-002",
+  "setting": "desert ruins",
+  "mood": "serene",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "whale",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "serene desert ruins · whale · golden hour",
+  "prompt": "A serene desert ruins on a tiny planet, at golden hour. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-003",
+  "setting": "neon city",
+  "mood": "stormy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "stormy neon city · owl · dawn",
+  "prompt": "A stormy neon city on a floating island, at dawn. Palette dusk (#f4a261 #e76f51 #264653). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-004",
+  "setting": "lava forge",
+  "mood": "festive",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "festive lava forge · fox · golden hour",
+  "prompt": "A festive lava forge on a tiny planet, at golden hour. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-005",
+  "setting": "cloud temple",
+  "mood": "eerie",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "eerie cloud temple · fox · night",
+  "prompt": "A eerie cloud temple on a floating island, at night. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-006",
+  "setting": "ice cave",
+  "mood": "festive",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "owl",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "festive ice cave · owl · dusk",
+  "prompt": "A festive ice cave on a tiny planet, at dusk. Palette dusk (#f4a261 #e76f51 #264653). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-007",
+  "setting": "mushroom forest",
+  "mood": "ancient",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "dusk",
+  "shape": "floating island",
+  "label": "ancient mushroom forest · fox · dusk",
+  "prompt": "A ancient mushroom forest on a floating island, at dusk. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-008",
+  "setting": "robot junkyard",
+  "mood": "eerie",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "whale",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "eerie robot junkyard · whale · night",
+  "prompt": "A eerie robot junkyard on a tiny planet, at night. Palette ember (#ff6b35 #f7c59f #2e294e). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-009",
+  "setting": "cherry-blossom shrine",
+  "mood": "dreamy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "tortoise",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "dreamy cherry-blossom shrine · tortoise · golden hour",
+  "prompt": "A dreamy cherry-blossom shrine on a floating island, at golden hour. Palette sage (#84a98c #cad2c5 #354f52). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-010",
+  "setting": "cloud temple",
+  "mood": "cozy",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "dragonfly",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "cozy cloud temple · dragonfly · night",
+  "prompt": "A cozy cloud temple on a tiny planet, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-011",
+  "setting": "neon city",
+  "mood": "dreamy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "whale",
+  "time": "dusk",
+  "shape": "floating island",
+  "label": "dreamy neon city · whale · dusk",
+  "prompt": "A dreamy neon city on a floating island, at dusk. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-012",
+  "setting": "cherry-blossom shrine",
+  "mood": "cozy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "cozy cherry-blossom shrine · fox · golden hour",
+  "prompt": "A cozy cherry-blossom shrine on a tiny planet, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-013",
+  "setting": "ice cave",
+  "mood": "eerie",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "whale",
+  "time": "dusk",
+  "shape": "floating island",
+  "label": "eerie ice cave · whale · dusk",
+  "prompt": "A eerie ice cave on a floating island, at dusk. Palette ember (#ff6b35 #f7c59f #2e294e). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-014",
+  "setting": "cloud temple",
+  "mood": "mysterious",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "mysterious cloud temple · dragonfly · dawn",
+  "prompt": "A mysterious cloud temple on a tiny planet, at dawn. Palette dusk (#f4a261 #e76f51 #264653). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-015",
+  "setting": "robot junkyard",
+  "mood": "playful",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "playful robot junkyard · dragonfly · dawn",
+  "prompt": "A playful robot junkyard on a floating island, at dawn. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-016",
+  "setting": "coral reef",
+  "mood": "stormy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "stormy coral reef · whale · golden hour",
+  "prompt": "A stormy coral reef on a tiny planet, at golden hour. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-017",
+  "setting": "robot junkyard",
+  "mood": "cozy",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "tortoise",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "cozy robot junkyard · tortoise · dawn",
+  "prompt": "A cozy robot junkyard on a floating island, at dawn. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-018",
+  "setting": "floating market",
+  "mood": "eerie",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "eerie floating market · owl · dawn",
+  "prompt": "A eerie floating market on a tiny planet, at dawn. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-019",
+  "setting": "ice cave",
+  "mood": "ancient",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "ancient ice cave · dragonfly · dawn",
+  "prompt": "A ancient ice cave on a floating island, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-020",
+  "setting": "cloud temple",
+  "mood": "festive",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "dragonfly",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "festive cloud temple · dragonfly · dusk",
+  "prompt": "A festive cloud temple on a tiny planet, at dusk. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-021",
+  "setting": "floating market",
+  "mood": "ancient",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "whale",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "ancient floating market · whale · dawn",
+  "prompt": "A ancient floating market on a floating island, at dawn. Palette dusk (#f4a261 #e76f51 #264653). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-022",
+  "setting": "desert ruins",
+  "mood": "dreamy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "dreamy desert ruins · owl · dusk",
+  "prompt": "A dreamy desert ruins on a tiny planet, at dusk. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-023",
+  "setting": "neon city",
+  "mood": "festive",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "fox",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "festive neon city · fox · noon",
+  "prompt": "A festive neon city on a floating island, at noon. Palette sage (#84a98c #cad2c5 #354f52). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-024",
+  "setting": "neon city",
+  "mood": "ancient",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "ancient neon city · dragonfly · dawn",
+  "prompt": "A ancient neon city on a tiny planet, at dawn. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-025",
+  "setting": "coral reef",
+  "mood": "serene",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "serene coral reef · dragonfly · dawn",
+  "prompt": "A serene coral reef on a floating island, at dawn. Palette ember (#ff6b35 #f7c59f #2e294e). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-026",
+  "setting": "neon city",
+  "mood": "eerie",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "whale",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "eerie neon city · whale · night",
+  "prompt": "A eerie neon city on a tiny planet, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-027",
+  "setting": "neon city",
+  "mood": "bustling",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "bustling neon city · fox · night",
+  "prompt": "A bustling neon city on a floating island, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-028",
+  "setting": "cloud temple",
+  "mood": "dreamy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "dreamy cloud temple · owl · night",
+  "prompt": "A dreamy cloud temple on a tiny planet, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-029",
+  "setting": "ice cave",
+  "mood": "cozy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "owl",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "cozy ice cave · owl · noon",
+  "prompt": "A cozy ice cave on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-030",
+  "setting": "cherry-blossom shrine",
+  "mood": "serene",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "owl",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "serene cherry-blossom shrine · owl · noon",
+  "prompt": "A serene cherry-blossom shrine on a tiny planet, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-031",
+  "setting": "mushroom forest",
+  "mood": "mysterious",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "whale",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "mysterious mushroom forest · whale · noon",
+  "prompt": "A mysterious mushroom forest on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-032",
+  "setting": "cherry-blossom shrine",
+  "mood": "mysterious",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "mysterious cherry-blossom shrine · tortoise · noon",
+  "prompt": "A mysterious cherry-blossom shrine on a tiny planet, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-033",
+  "setting": "robot junkyard",
+  "mood": "bustling",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "bustling robot junkyard · dragonfly · dawn",
+  "prompt": "A bustling robot junkyard on a floating island, at dawn. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-034",
+  "setting": "lava forge",
+  "mood": "dreamy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "whale",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "dreamy lava forge · whale · golden hour",
+  "prompt": "A dreamy lava forge on a tiny planet, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-035",
+  "setting": "desert ruins",
+  "mood": "playful",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "whale",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "playful desert ruins · whale · noon",
+  "prompt": "A playful desert ruins on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-036",
+  "setting": "ice cave",
+  "mood": "stormy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "stormy ice cave · owl · dusk",
+  "prompt": "A stormy ice cave on a tiny planet, at dusk. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-037",
+  "setting": "mushroom forest",
+  "mood": "dreamy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "dreamy mushroom forest · owl · dawn",
+  "prompt": "A dreamy mushroom forest on a floating island, at dawn. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-038",
+  "setting": "neon city",
+  "mood": "serene",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "serene neon city · owl · dawn",
+  "prompt": "A serene neon city on a tiny planet, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-039",
+  "setting": "ice cave",
+  "mood": "playful",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "playful ice cave · owl · dawn",
+  "prompt": "A playful ice cave on a floating island, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-040",
+  "setting": "neon city",
+  "mood": "mysterious",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "mysterious neon city · owl · dawn",
+  "prompt": "A mysterious neon city on a tiny planet, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-041",
+  "setting": "desert ruins",
+  "mood": "cozy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "dragonfly",
+  "time": "night",
+  "shape": "floating island",
+  "label": "cozy desert ruins · dragonfly · night",
+  "prompt": "A cozy desert ruins on a floating island, at night. Palette sage (#84a98c #cad2c5 #354f52). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-042",
+  "setting": "floating market",
+  "mood": "festive",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "festive floating market · dragonfly · dawn",
+  "prompt": "A festive floating market on a tiny planet, at dawn. Palette ember (#ff6b35 #f7c59f #2e294e). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-043",
+  "setting": "ice cave",
+  "mood": "mysterious",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "mysterious ice cave · fox · night",
+  "prompt": "A mysterious ice cave on a floating island, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-044",
+  "setting": "desert ruins",
+  "mood": "stormy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "stormy desert ruins · tortoise · noon",
+  "prompt": "A stormy desert ruins on a tiny planet, at noon. Palette sage (#84a98c #cad2c5 #354f52). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-045",
+  "setting": "coral reef",
+  "mood": "mysterious",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "mysterious coral reef · fox · noon",
+  "prompt": "A mysterious coral reef on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-046",
+  "setting": "floating market",
+  "mood": "serene",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "dragonfly",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "serene floating market · dragonfly · night",
+  "prompt": "A serene floating market on a tiny planet, at night. Palette ember (#ff6b35 #f7c59f #2e294e). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-047",
+  "setting": "robot junkyard",
+  "mood": "ancient",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "ancient robot junkyard · fox · night",
+  "prompt": "A ancient robot junkyard on a floating island, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-048",
+  "setting": "cherry-blossom shrine",
+  "mood": "stormy",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "owl",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "stormy cherry-blossom shrine · owl · noon",
+  "prompt": "A stormy cherry-blossom shrine on a tiny planet, at noon. Palette ember (#ff6b35 #f7c59f #2e294e). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-049",
+  "setting": "lava forge",
+  "mood": "mysterious",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "dragonfly",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "mysterious lava forge · dragonfly · golden hour",
+  "prompt": "A mysterious lava forge on a floating island, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-050",
+  "setting": "ice cave",
+  "mood": "bustling",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "dragonfly",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "bustling ice cave · dragonfly · dusk",
+  "prompt": "A bustling ice cave on a tiny planet, at dusk. Palette sage (#84a98c #cad2c5 #354f52). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-051",
+  "setting": "lava forge",
+  "mood": "eerie",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "whale",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "eerie lava forge · whale · dawn",
+  "prompt": "A eerie lava forge on a floating island, at dawn. Palette ember (#ff6b35 #f7c59f #2e294e). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-052",
+  "setting": "cherry-blossom shrine",
+  "mood": "ancient",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "ancient cherry-blossom shrine · fox · night",
+  "prompt": "A ancient cherry-blossom shrine on a tiny planet, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-053",
+  "setting": "cloud temple",
+  "mood": "ancient",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "ancient cloud temple · fox · dawn",
+  "prompt": "A ancient cloud temple on a floating island, at dawn. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-054",
+  "setting": "coral reef",
+  "mood": "ancient",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "owl",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "ancient coral reef · owl · noon",
+  "prompt": "A ancient coral reef on a tiny planet, at noon. Palette ember (#ff6b35 #f7c59f #2e294e). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-055",
+  "setting": "mushroom forest",
+  "mood": "festive",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "festive mushroom forest · fox · night",
+  "prompt": "A festive mushroom forest on a floating island, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-056",
+  "setting": "lava forge",
+  "mood": "ancient",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "owl",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "ancient lava forge · owl · night",
+  "prompt": "A ancient lava forge on a tiny planet, at night. Palette sage (#84a98c #cad2c5 #354f52). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-057",
+  "setting": "cherry-blossom shrine",
+  "mood": "festive",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "festive cherry-blossom shrine · whale · dawn",
+  "prompt": "A festive cherry-blossom shrine on a floating island, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-058",
+  "setting": "coral reef",
+  "mood": "playful",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "playful coral reef · tortoise · dawn",
+  "prompt": "A playful coral reef on a tiny planet, at dawn. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-059",
+  "setting": "mushroom forest",
+  "mood": "cozy",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "tortoise",
+  "time": "dusk",
+  "shape": "floating island",
+  "label": "cozy mushroom forest · tortoise · dusk",
+  "prompt": "A cozy mushroom forest on a floating island, at dusk. Palette ember (#ff6b35 #f7c59f #2e294e). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-060",
+  "setting": "floating market",
+  "mood": "playful",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "playful floating market · owl · dawn",
+  "prompt": "A playful floating market on a tiny planet, at dawn. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-061",
+  "setting": "coral reef",
+  "mood": "bustling",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "bustling coral reef · whale · golden hour",
+  "prompt": "A bustling coral reef on a floating island, at golden hour. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-062",
+  "setting": "floating market",
+  "mood": "stormy",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "fox",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "stormy floating market · fox · dusk",
+  "prompt": "A stormy floating market on a tiny planet, at dusk. Palette ember (#ff6b35 #f7c59f #2e294e). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-063",
+  "setting": "cloud temple",
+  "mood": "stormy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "night",
+  "shape": "floating island",
+  "label": "stormy cloud temple · whale · night",
+  "prompt": "A stormy cloud temple on a floating island, at night. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-064",
+  "setting": "desert ruins",
+  "mood": "bustling",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "owl",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "bustling desert ruins · owl · golden hour",
+  "prompt": "A bustling desert ruins on a tiny planet, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-065",
+  "setting": "mushroom forest",
+  "mood": "stormy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "fox",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "stormy mushroom forest · fox · dawn",
+  "prompt": "A stormy mushroom forest on a floating island, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-066",
+  "setting": "coral reef",
+  "mood": "dreamy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "dreamy coral reef · tortoise · noon",
+  "prompt": "A dreamy coral reef on a tiny planet, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-067",
+  "setting": "cherry-blossom shrine",
+  "mood": "bustling",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "fox",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "bustling cherry-blossom shrine · fox · golden hour",
+  "prompt": "A bustling cherry-blossom shrine on a floating island, at golden hour. Palette sage (#84a98c #cad2c5 #354f52). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-068",
+  "setting": "coral reef",
+  "mood": "festive",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "dragonfly",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "festive coral reef · dragonfly · golden hour",
+  "prompt": "A festive coral reef on a tiny planet, at golden hour. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-069",
+  "setting": "floating market",
+  "mood": "dreamy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "night",
+  "shape": "floating island",
+  "label": "dreamy floating market · whale · night",
+  "prompt": "A dreamy floating market on a floating island, at night. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-070",
+  "setting": "desert ruins",
+  "mood": "ancient",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "tortoise",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "ancient desert ruins · tortoise · golden hour",
+  "prompt": "A ancient desert ruins on a tiny planet, at golden hour. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-071",
+  "setting": "robot junkyard",
+  "mood": "serene",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "serene robot junkyard · owl · golden hour",
+  "prompt": "A serene robot junkyard on a floating island, at golden hour. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-072",
+  "setting": "robot junkyard",
+  "mood": "mysterious",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "fox",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "mysterious robot junkyard · fox · dawn",
+  "prompt": "A mysterious robot junkyard on a tiny planet, at dawn. Palette ember (#ff6b35 #f7c59f #2e294e). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-073",
+  "setting": "cherry-blossom shrine",
+  "mood": "eerie",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "eerie cherry-blossom shrine · fox · night",
+  "prompt": "A eerie cherry-blossom shrine on a floating island, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-074",
+  "setting": "lava forge",
+  "mood": "serene",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "tortoise",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "serene lava forge · tortoise · dusk",
+  "prompt": "A serene lava forge on a tiny planet, at dusk. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-075",
+  "setting": "mushroom forest",
+  "mood": "serene",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "serene mushroom forest · tortoise · noon",
+  "prompt": "A serene mushroom forest on a floating island, at noon. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-076",
+  "setting": "ice cave",
+  "mood": "dreamy",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "dreamy ice cave · tortoise · noon",
+  "prompt": "A dreamy ice cave on a tiny planet, at noon. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-077",
+  "setting": "floating market",
+  "mood": "mysterious",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "mysterious floating market · fox · dawn",
+  "prompt": "A mysterious floating market on a floating island, at dawn. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-078",
+  "setting": "mushroom forest",
+  "mood": "eerie",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "tortoise",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "eerie mushroom forest · tortoise · dawn",
+  "prompt": "A eerie mushroom forest on a tiny planet, at dawn. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-079",
+  "setting": "cloud temple",
+  "mood": "playful",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "playful cloud temple · fox · night",
+  "prompt": "A playful cloud temple on a floating island, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-080",
+  "setting": "neon city",
+  "mood": "cozy",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "owl",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "cozy neon city · owl · night",
+  "prompt": "A cozy neon city on a tiny planet, at night. Palette ember (#ff6b35 #f7c59f #2e294e). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-081",
+  "setting": "lava forge",
+  "mood": "bustling",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "fox",
+  "time": "night",
+  "shape": "floating island",
+  "label": "bustling lava forge · fox · night",
+  "prompt": "A bustling lava forge on a floating island, at night. Palette sage (#84a98c #cad2c5 #354f52). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-082",
+  "setting": "cherry-blossom shrine",
+  "mood": "playful",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "playful cherry-blossom shrine · owl · noon",
+  "prompt": "A playful cherry-blossom shrine on a tiny planet, at noon. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-083",
+  "setting": "desert ruins",
+  "mood": "mysterious",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "fox",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "mysterious desert ruins · fox · golden hour",
+  "prompt": "A mysterious desert ruins on a floating island, at golden hour. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-084",
+  "setting": "mushroom forest",
+  "mood": "playful",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "fox",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "playful mushroom forest · fox · noon",
+  "prompt": "A playful mushroom forest on a tiny planet, at noon. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-085",
+  "setting": "lava forge",
+  "mood": "cozy",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "dragonfly",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "cozy lava forge · dragonfly · noon",
+  "prompt": "A cozy lava forge on a floating island, at noon. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-086",
+  "setting": "floating market",
+  "mood": "bustling",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "whale",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "bustling floating market · whale · noon",
+  "prompt": "A bustling floating market on a tiny planet, at noon. Palette ember (#ff6b35 #f7c59f #2e294e). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-087",
+  "setting": "coral reef",
+  "mood": "cozy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "cozy coral reef · tortoise · noon",
+  "prompt": "A cozy coral reef on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-088",
+  "setting": "coral reef",
+  "mood": "eerie",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "owl",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "eerie coral reef · owl · night",
+  "prompt": "A eerie coral reef on a tiny planet, at night. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-089",
+  "setting": "robot junkyard",
+  "mood": "festive",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "whale",
+  "time": "golden hour",
+  "shape": "floating island",
+  "label": "festive robot junkyard · whale · golden hour",
+  "prompt": "A festive robot junkyard on a floating island, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-090",
+  "setting": "ice cave",
+  "mood": "serene",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "serene ice cave · tortoise · night",
+  "prompt": "A serene ice cave on a tiny planet, at night. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-091",
+  "setting": "floating market",
+  "mood": "cozy",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "fox",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "cozy floating market · fox · noon",
+  "prompt": "A cozy floating market on a floating island, at noon. Palette dusk (#f4a261 #e76f51 #264653). A small fox made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-092",
+  "setting": "lava forge",
+  "mood": "playful",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "whale",
+  "time": "night",
+  "shape": "tiny planet",
+  "label": "playful lava forge · whale · night",
+  "prompt": "A playful lava forge on a tiny planet, at night. Palette sage (#84a98c #cad2c5 #354f52). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-093",
+  "setting": "desert ruins",
+  "mood": "festive",
+  "palette": "neon",
+  "colors": [
+   "#ff00a0",
+   "#00f0ff",
+   "#1b1b3a"
+  ],
+  "creature": "dragonfly",
+  "time": "night",
+  "shape": "floating island",
+  "label": "festive desert ruins · dragonfly · night",
+  "prompt": "A festive desert ruins on a floating island, at night. Palette neon (#ff00a0 #00f0ff #1b1b3a). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for night."
+ },
+ {
+  "agent": "w-094",
+  "setting": "neon city",
+  "mood": "playful",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "owl",
+  "time": "dawn",
+  "shape": "tiny planet",
+  "label": "playful neon city · owl · dawn",
+  "prompt": "A playful neon city on a tiny planet, at dawn. Palette sage (#84a98c #cad2c5 #354f52). A small owl made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-095",
+  "setting": "robot junkyard",
+  "mood": "stormy",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "dragonfly",
+  "time": "dawn",
+  "shape": "floating island",
+  "label": "stormy robot junkyard · dragonfly · dawn",
+  "prompt": "A stormy robot junkyard on a floating island, at dawn. Palette ember (#ff6b35 #f7c59f #2e294e). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dawn."
+ },
+ {
+  "agent": "w-096",
+  "setting": "cloud temple",
+  "mood": "bustling",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "dragonfly",
+  "time": "dusk",
+  "shape": "tiny planet",
+  "label": "bustling cloud temple · dragonfly · dusk",
+  "prompt": "A bustling cloud temple on a tiny planet, at dusk. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-097",
+  "setting": "lava forge",
+  "mood": "stormy",
+  "palette": "sage",
+  "colors": [
+   "#84a98c",
+   "#cad2c5",
+   "#354f52"
+  ],
+  "creature": "tortoise",
+  "time": "noon",
+  "shape": "floating island",
+  "label": "stormy lava forge · tortoise · noon",
+  "prompt": "A stormy lava forge on a floating island, at noon. Palette sage (#84a98c #cad2c5 #354f52). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ },
+ {
+  "agent": "w-098",
+  "setting": "cloud temple",
+  "mood": "serene",
+  "palette": "dusk",
+  "colors": [
+   "#f4a261",
+   "#e76f51",
+   "#264653"
+  ],
+  "creature": "tortoise",
+  "time": "golden hour",
+  "shape": "tiny planet",
+  "label": "serene cloud temple · tortoise · golden hour",
+  "prompt": "A serene cloud temple on a tiny planet, at golden hour. Palette dusk (#f4a261 #e76f51 #264653). A small tortoise made of primitives moves around it. Add 3-6 setting-specific props and fitting light for golden hour."
+ },
+ {
+  "agent": "w-099",
+  "setting": "desert ruins",
+  "mood": "eerie",
+  "palette": "ember",
+  "colors": [
+   "#ff6b35",
+   "#f7c59f",
+   "#2e294e"
+  ],
+  "creature": "dragonfly",
+  "time": "dusk",
+  "shape": "floating island",
+  "label": "eerie desert ruins · dragonfly · dusk",
+  "prompt": "A eerie desert ruins on a floating island, at dusk. Palette ember (#ff6b35 #f7c59f #2e294e). A small dragonfly made of primitives moves around it. Add 3-6 setting-specific props and fitting light for dusk."
+ },
+ {
+  "agent": "w-100",
+  "setting": "mushroom forest",
+  "mood": "bustling",
+  "palette": "lagoon",
+  "colors": [
+   "#00a6a6",
+   "#bbdef0",
+   "#f08700"
+  ],
+  "creature": "whale",
+  "time": "noon",
+  "shape": "tiny planet",
+  "label": "bustling mushroom forest · whale · noon",
+  "prompt": "A bustling mushroom forest on a tiny planet, at noon. Palette lagoon (#00a6a6 #bbdef0 #f08700). A small whale made of primitives moves around it. Add 3-6 setting-specific props and fitting light for noon."
+ }
+]

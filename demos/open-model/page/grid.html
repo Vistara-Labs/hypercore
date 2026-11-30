@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>100 agents, 1 GPU</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0b0d12;--panel:#12151d;--ink:#e8ecf3;--dim:#8a93a6;--ok:#3fd07a;--bad:#ff5a5a;--ours:#7cc4ff;--hosted:#ffb35c;--line:#232838}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+#app{width:1920px;height:1080px;display:grid;grid-template-columns:440px 1000px 1fr;gap:20px;padding:40px 20px 40px 30px}
+.side{display:flex;flex-direction:column;gap:18px}
+h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}.sub{color:var(--dim);font-size:15px}
+.clock{font-size:64px;font-weight:700;letter-spacing:-2px}.clock small{font-size:16px;color:var(--dim);letter-spacing:0;font-weight:400;display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card .k{color:var(--dim);font-size:13px}.card .v{font-size:40px;font-weight:700;letter-spacing:-1px}
+.ours .v{color:var(--ours)}.hosted .v{color:var(--hosted)}.pf .v span.p{color:var(--ok)}.pf .v span.f{color:var(--bad)}
+.note{color:var(--dim);font-size:12px}
+#grid{display:grid;grid-template-columns:repeat(10,98px);grid-auto-rows:98px;gap:2px;width:1000px;height:1000px}
+.tile{position:relative;background:#151925;border-radius:3px;overflow:hidden}
+.tile canvas.px{width:98px;height:98px;image-rendering:pixelated;display:block}
+.tile video,.tile img{position:absolute;inset:0;width:98px;height:98px;object-fit:cover}
+.tile .lab{position:absolute;left:0;right:0;bottom:0;font-size:8px;padding:1px 3px;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cfd6e4}
+.tile.failed{outline:2px solid var(--bad);outline-offset:-2px}
+.tile .flip{animation:flip .5s ease-out}@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:13px;color:var(--dim)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.right{display:flex;flex-direction:column;gap:14px;font-size:13px;color:var(--dim)}
+.right b{color:var(--ink);font-weight:600}
+</style></head><body>
+<div id="app">
+  <div class="side">
+    <div><h1 id="title">100 agents · 1 GPU · open model</h1><div class="sub">each agent in its own microVM · each builds a 3D world</div></div>
+    <div class="clock" id="clock">0:00<small id="clocknote">real wall clock</small></div>
+    <div class="card pf"><div class="k">worlds passed / failed (of <span id="n">100</span>)</div><div class="v"><span class="p" id="passed">0</span> / <span class="f" id="failed">0</span></div></div>
+    <div class="card ours"><div class="k">ours: GPU + box, model included</div><div class="v" id="ours">$0.000</div><div class="note" id="oursrate"></div></div>
+    <div class="card hosted"><div class="k">hosted: sandboxes + Claude Sonnet tokens</div><div class="v" id="hosted">$0.000</div><div class="note" id="hostednote">measured tokens × list price + sandbox rate</div></div>
+    <div class="legend">
+      <span><i style="background:#6b7a99"></i>thinking</span><span><i style="background:#7cc4ff"></i>writing</span>
+      <span><i style="background:#f2cc60"></i>testing</span><span><i style="background:#d2a8ff"></i>looking</span>
+      <span><i style="background:var(--ok)"></i>done (live clip)</span><span><i style="background:var(--bad)"></i>failed</span>
+    </div>
+  </div>
+  <div id="grid"></div>
+  <div class="right">
+    <div>tokens out <b id="tout">0</b></div><div>tokens in <b id="tin">0</b> (cached <b id="tcache">0</b>)</div>
+    <div>model <b id="model">Qwen3.8-27B · vLLM</b></div>
+    <div id="kvline">KV cache <b id="kv">–</b> · waiting <b id="wait">–</b></div>
+    <div id="mode" class="note"></div>
+  </div>
+</div>
+<script>
+const Q = new URLSearchParams(location.search);
+const REPLAY = Q.get("replay"), SPEED = +(Q.get("speed") || 1), BASE = Q.get("base") || "";
+const grid = document.getElementById("grid"), tiles = [];
+const COL = { waiting: "#262b3a", leasing: "#3a4258", start: "#4a5470", thinking: "#6b7a99", writing: "#7cc4ff", testing: "#f2cc60", looking: "#d2a8ff", done: "#3fd07a", failed: "#ff5a5a" };
+const fmt$ = v => "$" + (v < 1 ? v.toFixed(3) : v.toFixed(2)), fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+window.__loaded = 0;
+
+function makeTile(t, i) {
+  const el = document.createElement("div"); el.className = "tile";
+  const c = document.createElement("canvas"); c.className = "px"; c.width = 32; c.height = 32; el.appendChild(c);
+  const lab = document.createElement("div"); lab.className = "lab"; lab.textContent = t.label; el.appendChild(lab);
+  grid.appendChild(el); return { el, c, g: c.getContext("2d"), lab, shown: null, i };
+}
+// 32x32 pixel agent at a desk; the screen and an icon show the phase.
+function drawAgent(T, state, f) {
+  const g = T.g, col = COL[state] || COL.waiting; g.fillStyle = "#151925"; g.fillRect(0, 0, 32, 32);
+  if (state === "failed") { g.fillStyle = "#3a1518"; g.fillRect(0, 0, 32, 32); }
+  g.fillStyle = "#5b4636"; g.fillRect(3, 22, 26, 3); g.fillRect(5, 25, 2, 6); g.fillRect(25, 25, 2, 6);           // desk
+  g.fillStyle = "#2b3142"; g.fillRect(16, 11, 12, 9); g.fillStyle = "#1a1e2a"; g.fillRect(21, 20, 2, 2);          // monitor
+  g.fillStyle = state === "waiting" ? "#202533" : col; g.fillRect(17, 12, 10, 7);                                   // screen
+  if (state === "writing") { g.fillStyle = "#0b2a44"; for (let k = 0; k < 3; k++) g.fillRect(18, 13 + ((k * 2 + (f >> 1)) % 6), 3 + ((k * 5 + f) % 6), 1); }
+  const bob = (state === "writing" || state === "thinking") && f % 4 < 2 ? 1 : 0;
+  g.fillStyle = "#f1c27d"; g.fillRect(7, 9 + bob, 6, 6);                                                             // head
+  g.fillStyle = "#30343f"; g.fillRect(7, 8 + bob, 6, 2);                                                             // hair
+  g.fillStyle = state === "failed" ? "#a33" : "#4f6bd8"; g.fillRect(6, 15, 8, 7);                                    // body
+  g.fillStyle = "#f1c27d"; g.fillRect(13, 19 - (state === "writing" ? (f % 2) : 0), 4, 2);                          // hands
+  g.fillStyle = "#fff";
+  if (state === "thinking") { for (let k = 0; k < 3; k++) if ((f >> 2) % 4 > k) g.fillRect(4 + k * 3, 3, 2, 2); }
+  if (state === "testing") { g.fillStyle = "#3fd07a"; g.fillRect(4, 5, 2, 2); g.fillRect(6, 7, 2, 2); g.fillRect(8, 5, 2, 2); g.fillRect(10, 3, 2, 2); }
+  if (state === "looking") { g.fillStyle = "#d2a8ff"; g.fillRect(3, 3, 9, 4); g.fillStyle = "#151925"; g.fillRect(6, 4, 3, 2); }
+  if (state === "failed") { g.fillStyle = "#ff5a5a"; for (let k = 0; k < 5; k++) { g.fillRect(3 + k, 2 + k, 1, 1); g.fillRect(7 - k, 2 + k, 1, 1); } }
+}
+function showClip(T, agent) {
+  if (T.shown === "clip") return; T.shown = "clip";
+  const v = document.createElement("video"); v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.className = "flip";
+  v.src = `${BASE}worlds/${agent}/clip.webm`; v.addEventListener("loadeddata", () => window.__loaded++, { once: true });
+  v.onerror = () => { const im = new Image(); im.src = `${BASE}worlds/${agent}/shot.png`; im.className = "flip"; v.replaceWith(im); window.__loaded++; };
+  T.el.insertBefore(v, T.lab); v.play().catch(() => {});
+}
+let frame = 0;
+function render(s) {
+  if (!tiles.length) s.tiles.forEach((t, i) => tiles.push(makeTile(t, i)));
+  document.getElementById("title").textContent = s.title || document.getElementById("title").textContent;
+  document.getElementById("n").textContent = s.agents;
+  document.getElementById("clock").firstChild.nodeValue = fmtT(s.elapsed);
+  document.getElementById("passed").textContent = s.passed; document.getElementById("failed").textContent = s.failed;
+  document.getElementById("ours").textContent = fmt$(s.ours_cost); document.getElementById("hosted").textContent = fmt$(s.hosted_cost);
+  document.getElementById("oursrate").textContent = `${fmt$(s.ours_per_hour)}/h, billed by the hour`;
+  document.getElementById("tout").textContent = s.tokens.completion.toLocaleString(); document.getElementById("tin").textContent = s.tokens.prompt.toLocaleString();
+  document.getElementById("tcache").textContent = s.tokens.cached.toLocaleString();
+  const kv = s.vllm && (s.vllm.kv_cache_usage_perc ?? s.vllm.gpu_cache_usage_perc);
+  document.getElementById("kv").textContent = kv != null ? Math.round(kv * 100) + "%" : "–";
+  document.getElementById("wait").textContent = s.vllm && s.vllm.num_requests_waiting != null ? s.vllm.num_requests_waiting : "–";
+  s.tiles.forEach((t, i) => {
+    const T = tiles[i]; T.el.classList.toggle("failed", t.state === "failed");
+    if (t.state === "done" && t.clip) showClip(T, t.agent); else drawAgent(T, t.state, frame + i * 3);
+  });
+}
+// ---- live: poll the runner; replay: rebuild state at time t from a finished take ----
+async function live() { try { render(await (await fetch(BASE + "state")).json()); } catch {} }
+let R = null, t0 = performance.now();
+async function loadReplay() {
+  R = await (await fetch(REPLAY)).json(); document.getElementById("mode").textContent = SPEED > 1 ? `timelapse ×${SPEED}; the clock shows real elapsed time` : "real time";
+  if (SPEED > 1) document.getElementById("clocknote").textContent = `real wall clock · timelapse ×${SPEED}`;
+  window.__duration = R.wall_seconds / SPEED;
+}
+function replayState(t) {
+  const tok = { prompt: 0, cached: 0, completion: 0 };
+  const tl = R.results.map(r => {
+    let st = "waiting", round = 0;
+    for (const e of r.timeline) if (e.t <= t) { st = e.phase; round = e.round || round; }
+    for (const c of r.calls) if (c.t_end != null && c.t_end <= t) { tok.prompt += c.prompt_tokens || 0; tok.cached += c.cached_tokens || 0; tok.completion += c.completion_tokens || 0; }
+    return { agent: r.agent, label: r.label, state: st, round, clip: r.ok };
+  });
+  const el = Math.min(t, R.wall_seconds), p = R.price;
+  const hostedTok = ((tok.prompt - tok.cached) * p.sonnet.in + tok.cached * p.sonnet.cache_read + tok.completion * p.sonnet.out) / 1e6;
+  const v = R.vllm_series ? (R.vllm_series.filter(x => x.t <= t).at(-1) || {}).v : null;
+  return { title: R.title, agents: tl.length, elapsed: el, tiles: tl, tokens: tok, vllm: v,
+    passed: tl.filter(x => x.state === "done").length, failed: tl.filter(x => x.state === "failed").length,
+    ours_per_hour: p.gpu_per_hour + p.box_per_hour, ours_cost: (p.gpu_per_hour + p.box_per_hour) * el / 3600,
+    hosted_cost: hostedTok + p.hosted_sandbox_per_agent_hour * tl.length * el / 3600 };
+}
+window.__state = () => R ? replayState(((performance.now() - t0) / 1000) * SPEED) : null;
+function loop() { frame++; if (R) render(replayState(((performance.now() - t0) / 1000) * SPEED)); }
+if (REPLAY) loadReplay().then(() => { t0 = performance.now(); setInterval(loop, 100); });
+else { setInterval(() => { frame++; live(); }, 500); }
+</script></body></html>
