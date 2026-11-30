@@ -215,19 +215,47 @@ func (b *warmBackend) Start(ctx context.Context) (_ string, retErr error) {
 	return id.String(), nil
 }
 
+// Per-guest teardown budget. A guest whose agent never answers the graceful
+// stop gets its VMM killed after warmStopGrace and one more stop attempt, so
+// one wedged guest costs at most warmStopGrace+warmStopRetry.
+const (
+	warmStopGrace = 15 * time.Second
+	warmStopRetry = 15 * time.Second
+)
+
 func (b *warmBackend) Stop(ctx context.Context, id string) error {
+	err := b.stopOnce(ctx, id, warmStopGrace)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	killed, killErr := killGuestVMM(filepath.Join(defaults.StateRootDir, "shim"), id)
+	if !killed {
+		return errors.Join(err, killErr)
+	}
+	fmt.Fprintf(os.Stderr, "warm: guest %s did not stop within %s (%v); killed its VMM\n", id, warmStopGrace, err)
+	if err := b.stopOnce(ctx, id, warmStopRetry); err != nil {
+		return fmt.Errorf("stop after killing VMM: %w", err)
+	}
+	return nil
+}
+
+func (b *warmBackend) stopOnce(ctx context.Context, id string, timeout time.Duration) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	stopCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, err := b.cli(ctx, "stop", id, "--containerd-ns", b.namespace).CombinedOutput()
+	out, err := b.cli(stopCtx, "stop", id, "--containerd-ns", b.namespace).CombinedOutput()
 	if err == nil {
 		return nil
 	}
 	// Reconcile actual inventory: normal stop returns the workload exit status.
-	ids, listErr := b.owned(ctx)
+	// Use a fresh deadline: stopCtx may have just expired, and reusing it
+	// turned one slow guest into a bare "context deadline exceeded".
+	listCtx, cancelList := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelList()
+	ids, listErr := b.owned(listCtx)
 	if listErr != nil {
-		return listErr
+		return errors.Join(fmt.Errorf("stop standby guest: %w: %.1024s", err, out), listErr)
 	}
 	for _, existing := range ids {
 		if existing == id {
@@ -254,10 +282,9 @@ func (b *warmBackend) cleanup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := b.Stop(ctx, id); err != nil {
-			return err
-		}
+	// Stop every guest in parallel; one failure must not strand the rest.
+	if err := warmpool.StopAll(ctx, b, ids, warmpool.StopParallel); err != nil {
+		return err
 	}
 	// The internal snapshot pool belongs exclusively to this named supervisor.
 	// Remove unconsumed donor files only after every successor has stopped.
@@ -347,7 +374,8 @@ func serveWarm(ctx context.Context, name, hac string, capacity int, size int64, 
 		return fmt.Errorf("recover previous supervisor: %w", err)
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), time.Duration(capacity+1)*45*time.Second)
+		// Each Stop bounds itself; this is only a backstop for a wedged containerd.
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		retErr = errors.Join(retErr, b.cleanup(cleanupCtx))
 	}()

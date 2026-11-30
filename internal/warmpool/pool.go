@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -18,6 +19,14 @@ var ErrRefillReconciled = errors.New("failed standby attempt retired")
 
 const MaxCapacity = 100
 
+// StopParallel bounds concurrent guest teardowns, both when reaping released
+// guests and when a supervisor retires its whole pool.
+const StopParallel = 32
+
+// stopRetry is how long a guest whose teardown failed waits before the reaper
+// tries it again. It stays counted as stopping, so it still holds capacity.
+const stopRetry = 5 * time.Second
+
 type Lease struct {
 	ID        string    `json:"id"`
 	Namespace string    `json:"namespace"`
@@ -28,6 +37,8 @@ type Lease struct {
 type Status struct {
 	RefillFailures  uint64 `json:"refill_failures"`
 	LastRefillError string `json:"last_refill_error"`
+	StopFailures    uint64 `json:"stop_failures"`
+	LastStopError   string `json:"last_stop_error"`
 	Ready           int    `json:"ready"`
 	Leased          int    `json:"leased"`
 	Stopping        int    `json:"stopping"`
@@ -43,6 +54,10 @@ type Backend interface {
 type Pool struct {
 	refillFailures  uint64
 	lastRefillError string
+	stopFailures    uint64
+	lastStopError   string
+	stopRetry       time.Duration
+	retryStop       map[string]time.Time
 	consecutive     int
 	nextRefill      time.Time
 	mu              sync.Mutex
@@ -60,13 +75,15 @@ func New(backend Backend, namespace string, capacity int, ttl time.Duration) (*P
 	if backend == nil || namespace == "" || capacity < 1 || capacity > MaxCapacity || ttl <= 0 {
 		return nil, errors.New("invalid warm pool configuration")
 	}
-	return &Pool{backend: backend, namespace: namespace, capacity: capacity, ttl: ttl, leases: make(map[string]Lease), stopping: make(map[string]bool)}, nil
+	return &Pool{backend: backend, namespace: namespace, capacity: capacity, ttl: ttl, leases: make(map[string]Lease), stopping: make(map[string]bool),
+		stopRetry: stopRetry, retryStop: make(map[string]time.Time)}, nil
 }
 
 func (p *Pool) Status() Status {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return Status{RefillFailures: p.refillFailures, LastRefillError: p.lastRefillError,
+		StopFailures: p.stopFailures, LastStopError: p.lastStopError,
 		Ready: len(p.ready), Leased: len(p.leases), Stopping: len(p.stopping),
 		Preparing: p.preparing, Capacity: p.capacity}
 }
@@ -158,28 +175,77 @@ func (p *Pool) fill(ctx context.Context) error {
 	return nil
 }
 
+// reap destroys released and expired guests with bounded parallelism. A
+// failed teardown is never fatal: the guest stays in stopping (so it still
+// counts toward capacity) and is retried after stopRetry. Teardowns run on a
+// context that outlives cancellation so a shutdown does not kill an in-flight
+// stop half way; the backend bounds each one with its own deadline.
 func (p *Pool) reap(ctx context.Context) error {
 	p.mu.Lock()
+	now := time.Now()
 	for token, l := range p.leases {
-		if !time.Now().Before(l.Expires) {
+		if !now.Before(l.Expires) {
 			delete(p.leases, token)
 			p.stopping[l.ID] = true
 		}
 	}
 	var ids []string
 	for id := range p.stopping {
-		ids = append(ids, id)
+		if !now.Before(p.retryStop[id]) {
+			ids = append(ids, id)
+		}
 	}
 	p.mu.Unlock()
-	for _, id := range ids {
-		if err := p.backend.Stop(ctx, id); err != nil {
-			return err
-		}
+	stopCtx := context.WithoutCancel(ctx)
+	forEachBounded(ids, StopParallel, func(id string) {
+		err := p.backend.Stop(stopCtx, id)
 		p.mu.Lock()
+		defer p.mu.Unlock()
+		if err != nil {
+			p.stopFailures++
+			p.lastStopError = fmt.Sprintf("stop %s: %v", id, err)
+			p.retryStop[id] = time.Now().Add(p.stopRetry)
+			return
+		}
 		delete(p.stopping, id)
-		p.mu.Unlock()
+		delete(p.retryStop, id)
+	})
+	return nil
+}
+
+// StopAll destroys every listed guest with at most parallel concurrent Stop
+// calls. It keeps going past individual failures and reports them together.
+func StopAll(ctx context.Context, b Backend, ids []string, parallel int) error {
+	var mu sync.Mutex
+	var errs []error
+	forEachBounded(ids, parallel, func(id string) {
+		if err := b.Stop(ctx, id); err != nil {
+			mu.Lock()
+			errs = append(errs, fmt.Errorf("stop %s: %w", id, err))
+			mu.Unlock()
+		}
+	})
+	if len(errs) > 0 {
+		return fmt.Errorf("%d of %d guests did not stop: %w", len(errs), len(ids), errors.Join(errs...))
 	}
 	return nil
+}
+
+func forEachBounded(ids []string, parallel int, fn func(string)) {
+	if parallel < 1 {
+		parallel = 1
+	}
+	sem := make(chan struct{}, parallel)
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(id string) {
+			defer func() { <-sem; wg.Done() }()
+			fn(id)
+		}(id)
+	}
+	wg.Wait()
 }
 
 // One worker fills, another expires leases even while a donor is booting.
