@@ -9,7 +9,7 @@ BASE='docker.io/library/node@sha256:b64ced2e7cd0a4816699fe308ce6e8a08ccba463c757
 ALP=https://dl-cdn.alpinelinux.org/alpine/v3.20
 R=$C/rootfs; rm -rf $R; mkdir -p $R
 if [ ! -x $C/apk.static ]; then
-  APKV=$(curl -s $ALP/main/x86_64/APKINDEX.tar.gz | tar xzO APKINDEX | awk '/^P:apk-tools-static$/{f=1} f&&/^V:/{print substr($0,3); exit}')
+  APKV=$(curl -s $ALP/main/x86_64/APKINDEX.tar.gz | tar xzO APKINDEX | awk '/^P:apk-tools-static$/{f=1} f&&/^V:/{print substr($0,3); f=0}')
   curl -sfo $C/apk-static.apk $ALP/main/x86_64/apk-tools-static-$APKV.apk && tar xzf $C/apk-static.apk -C $C sbin/apk.static 2>/dev/null; mv $C/sbin/apk.static $C/apk.static
 fi
 # Chromium and fonts from the official Alpine 3.20 repos, signature-checked against Alpine's keys.
@@ -29,7 +29,7 @@ cp $C/guest/agent.mjs $C/guest/check.mjs $C/guest/probe.mjs $R/opt/agent/
 cp $C/three/three.module.js $C/three/three.core.js $C/three/LICENSE $R/opt/three/
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C $R -czf $C/guest-layer.tar.gz .
 echo "layer $(sha256sum $C/guest-layer.tar.gz | cut -c1-64) $(du -h $C/guest-layer.tar.gz | cut -f1)"
-$C/bin/hypercore image extend --warm-pool worlds --base "$BASE" --layer $C/guest-layer.tar.gz --name localhost/hypercore-worlds | tee $C/extend.out
+$C/bin/hypercore image extend --warm-pool "${POOL:-worlds}" --base "$BASE" --layer $C/guest-layer.tar.gz --name localhost/hypercore-worlds | tee $C/extend.out
 REF=$(grep -o 'localhost/hypercore-worlds@sha256:[0-9a-f]\{64\}' $C/extend.out | tail -1); [ -n "$REF" ] || { echo "no image ref"; exit 1; }
 echo "$REF" > $C/image-ref
 python3 - "$COLD_HAC" "$REF" "$MIB" "$CPUS" > /var/lib/hypercore-demo/hac-worlds.toml <<'PY'

@@ -237,17 +237,17 @@ func isNetworklessRestore(opts CreateContainerOpts) bool {
 	return opts.Runtime.Name == "hypercore.example" && ok && spec != nil && spec.Provider == "firecracker" && spec.RestorePool != ""
 }
 
-func (r *Repo) workloadImage(ctx context.Context, opts CreateContainerOpts, networkless bool) (containerd.Image, error) {
+func (r *Repo) workloadImage(ctx context.Context, opts CreateContainerOpts) (containerd.Image, error) {
 	// An exact manifest digest cannot be retagged. Verify both metadata and
-	// the snapshotter before using it without a registry round trip.
-	if networkless {
-		name, err := reference.ParseNormalizedNamed(opts.ImageRef)
-		if digest, ok := name.(reference.Digested); err == nil && ok {
-			image, err := r.client.GetImage(ctx, opts.ImageRef)
-			if err == nil && image.Target().Digest == digest.Digest() {
-				if ready, err := image.IsUnpacked(ctx, opts.Snapshotter); err == nil && ready {
-					return image, nil
-				}
+	// the snapshotter before using it without a registry round trip. This holds
+	// for networked guests too, so a locally built image (hypercore image
+	// extend) boots cold without a registry.
+	name, err := reference.ParseNormalizedNamed(opts.ImageRef)
+	if digest, ok := name.(reference.Digested); err == nil && ok {
+		image, err := r.client.GetImage(ctx, opts.ImageRef)
+		if err == nil && image.Target().Digest == digest.Digest() {
+			if ready, err := image.IsUnpacked(ctx, opts.Snapshotter); err == nil && ready {
+				return image, nil
 			}
 		}
 	}
@@ -300,7 +300,7 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 	namespaceCtx := namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
 
 	networkless := isNetworklessRestore(opts)
-	image, err := r.workloadImage(namespaceCtx, opts, networkless)
+	image, err := r.workloadImage(namespaceCtx, opts)
 	if err != nil {
 		return "", fmt.Errorf("failed to pull image %s: %w", opts.ImageRef, err)
 	}

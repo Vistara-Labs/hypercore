@@ -8,7 +8,7 @@ M=/models/Qwen3.8-27B-FP8
 case "${1:-serve}" in
 pull)
   docker pull $IMG && docker image inspect $IMG --format '{{index .RepoDigests 0}}' | tee /models/vllm-image-digest
-  docker run --rm -v /models:/models --entrypoint huggingface-cli $IMG download $REPO --revision $REV --local-dir $M
+  docker run --rm -v /models:/models --entrypoint sh $IMG -c "if command -v hf >/dev/null; then hf download $REPO --revision $REV --local-dir $M; else huggingface-cli download $REPO --revision $REV --local-dir $M; fi"
   echo "$REPO@$REV" > /models/model-revision; du -sh $M ;;
 serve)
   KEY=$(cat "${HC_MODEL_KEY_FILE:?}")
@@ -17,7 +17,7 @@ serve)
   # vLLM reads VLLM_API_KEY from the environment (same effect as --api-key, without the key in argv).
   printf 'VLLM_API_KEY=%s\n' "$KEY" > /run/vllm.env; chmod 600 /run/vllm.env
   SPECDEC=(--speculative-config '{"method":"mtp","num_speculative_tokens":'"${MTP:-2}"'}'); [ "${MTP:-2}" = 0 ] && SPECDEC=()
-  docker run -d --name vllm --gpus all --ipc=host --env-file /run/vllm.env -p 8000:8000 -v /models:/models $IMG \
+  docker run -d --name vllm --gpus all --ipc=host --env-file /run/vllm.env -e HF_HUB_OFFLINE=1 -p 8000:8000 -v /models:/models $IMG \
     $M --served-model-name qwen --host 0.0.0.0 --port 8000 \
     --max-model-len ${MAX_LEN:-32768} --max-num-seqs ${MAX_SEQS:-128} --gpu-memory-utilization 0.92 \
     --kv-cache-dtype fp8 --enable-prefix-caching --enable-chunked-prefill \
