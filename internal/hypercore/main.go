@@ -32,6 +32,7 @@ func Run() {
 	cmd.AddCommand(WarmCommand())
 	cmd.AddCommand(ImageCommand())
 	cmd.AddCommand(StopCommand(cfg))
+	cmd.AddCommand(TestCommand())
 
 	if err := cmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
