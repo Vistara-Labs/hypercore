@@ -132,9 +132,7 @@ The shim creates the TAP device and starts the VM with the image snapshot attach
 
 ## Contributing
 
-Open an issue first for anything bigger than a small fix, so we can agree on the approach.
-Run `make prepush` before you push; the real-VM tests in `tests/` need a host with `/dev/kvm`.
-PRs are welcome.
+PRs are welcome. Open an issue first for anything bigger than a small fix. [CONTRIBUTING.md](CONTRIBUTING.md) covers what runs where (most tests need no KVM), `make prepush`, and the real-VM suites.
 
 ## Acknowledgments
 
