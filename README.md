@@ -76,7 +76,7 @@ sudo hypercore warm serve --pool default --hac /opt/hypercore/hac.toml --capacit
 sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-file "$HYPERCORE_TOKEN_FILE"
 ```
 
-Each warm guest uses 512 MiB, and `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free, so `--capacity 4` needs about 6 GiB available. Name the pool in the create body (`{"restore_pool":"default"}`) to lease a warm guest; a create without it cold-boots a new VM. More detail: [docs/runtime-api.md](docs/runtime-api.md).
+Each warm guest uses 512 MiB, and `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free, so `--capacity 4` needs about 6 GiB available. A create leases a warm guest whether or not it names the pool (`{"restore_pool":"default"}`); if none is ready it fails rather than cold-booting. More detail: [docs/runtime-api.md](docs/runtime-api.md).
 
 ### Low-level CLI
 
