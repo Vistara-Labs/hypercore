@@ -56,6 +56,11 @@ func (f *Service) Start(ctx context.Context, vm *models.MicroVM, completionFn fu
 	if err := f.ensureState(vmState); err != nil {
 		return fmt.Errorf("ensuring state dir: %w", err)
 	}
+	if vm.TaskID != "" {
+		if err := vmState.SetTaskID(vm.TaskID); err != nil {
+			return fmt.Errorf("recording task ID: %w", err)
+		}
+	}
 
 	config, err := CreateConfig(WithMicroVM(vm, f.VSockPath(vm)), WithState(vmState))
 	if err != nil {

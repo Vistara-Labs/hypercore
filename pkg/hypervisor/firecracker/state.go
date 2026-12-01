@@ -64,6 +64,17 @@ func (s *State) SetPid(pid int) error {
 	return shared.PIDWriteToFile(pid, s.PIDPath(), s.fs)
 }
 
+// TaskIDPath records which containerd task this VMM runs. A cold-booted VMM's
+// state directory has a random name; warm serve's force-kill fallback finds it
+// through this file (internal/warmpool FindGuestVMM).
+func (s *State) TaskIDPath() string {
+	return fmt.Sprintf("%s/task-id", s.stateRoot)
+}
+
+func (s *State) SetTaskID(id string) error {
+	return afero.WriteFile(s.fs, s.TaskIDPath(), []byte(id+"\n"), 0o600)
+}
+
 func (s *State) ConfigPath() string {
 	return fmt.Sprintf("%s/firecracker.cfg", s.stateRoot)
 }
