@@ -135,3 +135,42 @@ func TestWarmBackendRejectsInvalidLease(t *testing.T) {
 		t.Fatal(fmt.Sprint("invalid lease must be handed back, released:", leaser.released))
 	}
 }
+
+// With --warm-pool set, a create that names no pool leases a warm guest
+// instead of cold-booting (#36). It never falls back to a cold boot when the
+// pool is empty, and a named restore pool still reaches the inner backend.
+func TestPlainCreateLeasesFromWarmPool(t *testing.T) {
+	ctx := context.Background()
+	inner, leaser := &innerStub{}, &fakeLeaser{ready: 2}
+	w := &WarmBackend{Inner: inner, Pool: "warm", Leaser: leaser,
+		Exec_: func(context.Context, string, []string, []byte) (*pb.CommandResult, error) {
+			return &pb.CommandResult{}, nil
+		}}
+	svc := &Service{Backend: w, RestorePool: "swarm", WarmPool: "warm"}
+	vm, err := svc.Create(ctx, &pb.CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, leased := w.token(vm.Id); !leased || inner.creates != 0 || leaser.ready != 1 {
+		t.Fatalf("plain create did not lease: leased=%v inner=%d ready=%d", leased, inner.creates, leaser.ready)
+	}
+	group, err := svc.CreateGroup(ctx, &pb.GroupRequest{Count: 1})
+	if err != nil || len(group.Ids) != 1 || inner.creates != 0 {
+		t.Fatalf("plain group create did not lease: %v %v inner=%d", group, err, inner.creates)
+	}
+	if _, err := svc.Create(ctx, &pb.CreateRequest{}); status.Code(err) != codes.ResourceExhausted || inner.creates != 0 {
+		t.Fatalf("empty warm pool: got %v, inner=%d; want ResourceExhausted and no cold boot", err, inner.creates)
+	}
+	if _, err := svc.Create(ctx, &pb.CreateRequest{RestorePool: "swarm"}); err != nil || inner.creates != 1 {
+		t.Fatalf("named restore pool must still use the inner backend: %v", err)
+	}
+}
+
+// Without --warm-pool nothing changes: a plain create cold-boots.
+func TestPlainCreateWithoutWarmPoolColdBoots(t *testing.T) {
+	inner := &innerStub{}
+	svc := &Service{Backend: inner}
+	if _, err := svc.Create(context.Background(), &pb.CreateRequest{}); err != nil || inner.creates != 1 {
+		t.Fatalf("got %v, creates %d", err, inner.creates)
+	}
+}

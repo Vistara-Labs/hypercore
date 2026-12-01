@@ -29,7 +29,9 @@ type LeasedExecStream func(ctx context.Context, id string, args []string, w io.W
 
 // WarmBackend serves creates for one warm pool by leasing an already restored,
 // already running guest, so a create costs a checkout instead of a restore.
-// Every other create goes to Inner. Deleting a leased guest releases the lease;
+// A create that names no pool leases from this one too (#36), so the simplest
+// call is the fast one; an empty pool is reported, never silently replaced by
+// a cold boot. A create naming another pool goes to Inner. Deleting a leased guest releases the lease;
 // the supervisor then destroys the guest and never reissues it.
 type WarmBackend struct {
 	Inner  Backend
@@ -51,7 +53,10 @@ func (w *WarmBackend) token(id string) (string, bool) {
 }
 
 func (w *WarmBackend) Create(ctx context.Context, pool string) (string, error) {
-	if pool == "" || pool != w.Pool {
+	if pool == "" {
+		pool = w.Pool
+	}
+	if pool != w.Pool {
 		return w.Inner.Create(ctx, pool)
 	}
 	leases, err := w.Leaser.AcquireGroup(ctx, 1)

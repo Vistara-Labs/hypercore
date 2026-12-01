@@ -63,7 +63,7 @@ sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-fil
 - `--capacity` counts ready, leased and stopping guests together, from 1 to 100. Each guest takes the hac's memory (512 MiB in the installed template). `warm serve` refuses a capacity that would leave less than 4 GiB of host memory free.
 - `--lease-ttl` (default 5m) is the longest a leased guest may run before the supervisor reclaims it.
 - `--boot-cold` prestarts guests by booting them with the hac's network instead of restoring a networkless snapshot. Use it for guests that need the network, behind the host's nftables guest policy.
-- With `--warm-pool NAME`, `POST /v1/vms` with `{"restore_pool":"NAME"}` leases a ready guest; a create without a pool name cold-boots. Exec and file calls on that ID run in the supervisor's namespace, and `DELETE` releases the lease, after which the supervisor destroys the guest and starts a replacement.
+- With `--warm-pool NAME`, `POST /v1/vms` with `{"restore_pool":"NAME"}` leases a ready guest, and so does a create that names no pool. If no guest is ready the create fails with `413`; it never falls back to a cold boot. To cold-boot, use an API started without `--warm-pool`. Exec and file calls on that ID run in the supervisor's namespace, and `DELETE` releases the lease, after which the supervisor destroys the guest and starts a replacement.
 - `sudo hypercore warm status --pool NAME` prints the pool's ready, leased and stopping counts.
 
 ### Streaming exec
@@ -72,7 +72,7 @@ sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-fil
 
 ## Restoring a prepared donor
 
-Start the server with `--restore-pool NAME` to allow clients to consume donors from that pool. A request with `{"restore_pool":"NAME"}` takes one prepared donor. The Python and TypeScript clients accept the name as the argument to `create`. An omitted name requests a cold launch. Unknown pools are rejected before runtime allocation. Prepare matching donors before the request. Each successful restore consumes one donor and starts a networkless workload.
+Start the server with `--restore-pool NAME` to allow clients to consume donors from that pool. A request with `{"restore_pool":"NAME"}` takes one prepared donor. The Python and TypeScript clients accept the name as the argument to `create`. An omitted name requests a cold launch, unless the API also serves a warm pool (see above). Unknown pools are rejected before runtime allocation. Prepare matching donors before the request. Each successful restore consumes one donor and starts a networkless workload.
 
 ## Private group placement
 
