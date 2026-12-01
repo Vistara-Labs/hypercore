@@ -79,6 +79,20 @@ func New(backend Backend, namespace string, capacity int, ttl time.Duration) (*P
 		stopRetry: stopRetry, retryStop: make(map[string]time.Time)}, nil
 }
 
+// Guests lists every guest the pool holds: ready, leased and stopping.
+func (p *Pool) Guests() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ids := append([]string(nil), p.ready...)
+	for _, l := range p.leases {
+		ids = append(ids, l.ID)
+	}
+	for id := range p.stopping {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (p *Pool) Status() Status {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -153,7 +167,11 @@ func (p *Pool) fill(ctx context.Context) error {
 	p.preparing = true
 	p.mu.Unlock()
 
-	id, err := p.backend.Start(ctx)
+	// A refill is never abandoned half way: canceling it on shutdown killed
+	// the spawn or snapshot step after its VMM was already running, and that
+	// VMM was known to nobody (#25). Start bounds itself, so shutdown waits
+	// for it, and the finished guest is then torn down with the rest.
+	id, err := p.backend.Start(context.WithoutCancel(ctx))
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.preparing = false
