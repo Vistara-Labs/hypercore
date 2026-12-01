@@ -29,8 +29,8 @@ import (
 // file. Never execute general client commands on the host in this fixture.
 type testBackend struct{ id, dir, pool string }
 
-func (b *testBackend) Create(_ context.Context, pool string) (string, error) {
-	b.pool = pool
+func (b *testBackend) Create(_ context.Context, req CreateOptions) (string, error) {
+	b.pool = req.Pool
 	b.id = uuid.NewString()
 	return b.id, nil
 }

@@ -17,6 +17,7 @@ import (
 	repository "vistara-node/pkg/containerd"
 	"vistara-node/pkg/defaults"
 	"vistara-node/pkg/models"
+	"vistara-node/pkg/network"
 )
 
 const managedLabel = "dev.hypercore.runtime.managed"
@@ -32,10 +33,10 @@ func NewRuntime(repo *repository.Repo, image string, template models.MicroVMSpec
 	return &Runtime{repo: repo, image: image, template: template}
 }
 
-func (r *Runtime) Create(ctx context.Context, pool string) (string, error) {
+func (r *Runtime) Create(ctx context.Context, req CreateOptions) (string, error) {
 	spec := r.template
-	spec.RestorePool = pool
-	opts := repository.CreateContainerOpts{ImageRef: r.image, Snapshotter: "devmapper", Labels: map[string]string{managedLabel: "1"}, CioCreator: cio.NewCreator(cio.WithFIFODir(defaults.StateRootDir+"/fifo"), cio.WithStreams(bytes.NewReader(nil), io.Discard, io.Discard))}
+	spec.RestorePool = req.Pool
+	opts := repository.CreateContainerOpts{ImageRef: r.image, Snapshotter: "devmapper", Labels: map[string]string{managedLabel: "1"}, Egress: req.Egress, CioCreator: cio.NewCreator(cio.WithFIFODir(defaults.StateRootDir+"/fifo"), cio.WithStreams(bytes.NewReader(nil), io.Discard, io.Discard))}
 	opts.Runtime.Name = "hypercore.example"
 	opts.Runtime.Options = &spec
 	id, err := r.repo.CreateContainer(ctx, opts)
@@ -115,6 +116,11 @@ func (r *Runtime) Exec(ctx context.Context, id string, args []string, input []by
 		return nil, err
 	}
 	return execIn(ctx, c, args, input)
+}
+
+// SetEgressLeased gives a guest this API holds a warm lease for its own egress allowlist.
+func (r *Runtime) SetEgressLeased(ctx context.Context, id string, allow []network.EgressRule) error {
+	return r.repo.SetGuestEgress(ctx, id, allow)
 }
 
 // ExecLeased runs a command in a guest this API holds a warm lease for. Warm

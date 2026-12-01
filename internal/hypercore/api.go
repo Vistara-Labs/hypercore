@@ -75,7 +75,7 @@ func APICommand() *cobra.Command {
 				return err
 			}
 			leased := api.NewRuntime(warmRepo, hw.Ref, models.MicroVMSpec{})
-			wb := &api.WarmBackend{Inner: runtime, Pool: warmPool, Leaser: warmpool.Client{Socket: sock}, Exec_: leased.ExecLeased, ExecStream_: leased.ExecLeasedStream}
+			wb := &api.WarmBackend{Inner: runtime, Pool: warmPool, Leaser: warmpool.Client{Socket: sock}, Exec_: leased.ExecLeased, ExecStream_: leased.ExecLeasedStream, Egress_: leased.SetEgressLeased}
 			defer func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()

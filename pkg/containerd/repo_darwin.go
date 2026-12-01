@@ -11,6 +11,7 @@ import (
 	"github.com/containerd/containerd/api/types/task"
 	"github.com/containerd/containerd/cio"
 	"github.com/containerd/containerd/namespaces"
+	"vistara-node/pkg/network"
 )
 
 // Stub implementations for Mac - cluster commands don't need full containerd functionality
@@ -31,6 +32,7 @@ type CreateContainerOpts struct {
 	Labels     map[string]string
 	CioCreator cio.Creator
 	Env        []string
+	Egress     []network.EgressRule
 }
 
 type Repo struct {
@@ -48,6 +50,10 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (s
 
 func (r *Repo) GetContainer(ctx context.Context, id string) (containerd.Container, error) {
 	return nil, fmt.Errorf("containerd operations not supported on Mac")
+}
+
+func (r *Repo) SetGuestEgress(ctx context.Context, id string, allow []network.EgressRule) error {
+	return fmt.Errorf("containerd operations not supported on Mac")
 }
 
 func (r *Repo) DeleteContainer(ctx context.Context, id string) (uint32, error) {

@@ -74,6 +74,21 @@ sudo hypercore api --hac /opt/hypercore/hac.toml --warm-pool default --token-fil
 
 Start the server with `--restore-pool NAME` to allow clients to consume donors from that pool. A request with `{"restore_pool":"NAME"}` takes one prepared donor. The Python and TypeScript clients accept the name as the argument to `create`. An omitted name requests a cold launch. Unknown pools are rejected before runtime allocation. Prepare matching donors before the request. Each successful restore consumes one donor and starts a networkless workload.
 
+## Per-guest egress
+
+Guests are default-deny. The host allowlist in `/etc/hypercore/egress-allow.conf` applies to every guest. A create can add the guest's own IPv4 TCP allowlist on top of it:
+
+```json
+{"egress": ["203.0.113.10:443", "198.51.100.0/24:80"]}
+```
+
+- Entries are `address[/prefix]:port`, IPv4 only, at most 64, no broader than /8. Loopback, link-local (including cloud metadata), multicast and any address on the host are refused with `400`.
+- The guest's traffic jumps to its own nftables chain, `vm_<id>` in table `inet hypercore_microvm`, through the `vm_dispatch` map keyed by its host veth. That chain has a counter on its accept rule and on its drop rule, so blocked attempts show up per guest (`nft list chain inet hypercore_microvm vm_<id>`).
+- IPv6 stays dropped and replies stay allowed. A per-guest list can only widen TCP egress.
+- The rules are in place before the ID is returned, and are removed when the guest is deleted.
+- It needs a networked guest: a cold create, or a lease from a pool started with `--boot-cold`. Restored guests have no network, so the request fails with `409`.
+- `POST /v1/groups` accepts the same `egress` field for every member.
+
 ## Private group placement
 
 The single-node runtime accepts `POST /v1/groups` with the same bearer used for guest exec and files. Send `{"count":5}` for cold guests or include the operator-approved `restore_pool` for independent single-use donors. Python exposes `create_group(count, restore_pool)` and TypeScript exposes `createGroup(count, restorePool)`. Both return ordered IDs that the same runtime client can address. The server waits for all starts and attempts cleanup of acknowledged allocations if one fails.

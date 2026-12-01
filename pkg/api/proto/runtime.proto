@@ -12,8 +12,9 @@ service Runtime {
   rpc Delete(VM) returns (Empty);
 }
 message Empty {}
-message CreateRequest { string restore_pool = 1; }
-message GroupRequest { uint32 count = 1; string restore_pool = 2; }
+// egress: per-guest IPv4 TCP allowlist, "address[/prefix]:port" entries.
+message CreateRequest { string restore_pool = 1; repeated string egress = 2; }
+message GroupRequest { uint32 count = 1; string restore_pool = 2; repeated string egress = 3; }
 message VM { string id = 1; }
 message VMList { repeated string ids = 1; }
 message Command { string id = 1; repeated string argv = 2; }

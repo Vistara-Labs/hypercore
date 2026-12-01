@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"vistara-node/internal/warmpool"
 	pb "vistara-node/pkg/api/runtimepb"
+	"vistara-node/pkg/network"
 )
 
 // Leaser checks guests out of a `hypercore warm serve` supervisor.
@@ -38,6 +39,9 @@ type WarmBackend struct {
 	Exec_  LeasedExec
 	// ExecStream_ streams a leased guest's stdout; nil disables streaming for leased guests.
 	ExecStream_ LeasedExecStream
+	// Egress_ applies a per-guest allowlist to a leased guest; nil refuses
+	// creates that ask for one.
+	Egress_ func(ctx context.Context, id string, allow []network.EgressRule) error
 
 	mu     sync.Mutex
 	leases map[string]string // guest ID -> lease token
@@ -50,9 +54,12 @@ func (w *WarmBackend) token(id string) (string, bool) {
 	return t, ok
 }
 
-func (w *WarmBackend) Create(ctx context.Context, pool string) (string, error) {
-	if pool == "" || pool != w.Pool {
-		return w.Inner.Create(ctx, pool)
+func (w *WarmBackend) Create(ctx context.Context, req CreateOptions) (string, error) {
+	if req.Pool == "" || req.Pool != w.Pool {
+		return w.Inner.Create(ctx, req)
+	}
+	if len(req.Egress) > 0 && w.Egress_ == nil {
+		return "", status.Error(codes.FailedPrecondition, "per-guest egress is not supported for this warm pool")
 	}
 	leases, err := w.Leaser.AcquireGroup(ctx, 1)
 	if err != nil {
@@ -63,6 +70,14 @@ func (w *WarmBackend) Create(ctx context.Context, pool string) (string, error) {
 	if u, err := uuid.Parse(l.ID); err != nil || u.String() != l.ID || l.Token == "" {
 		_ = w.Leaser.Release(context.WithoutCancel(ctx), l.Token)
 		return "", status.Error(codes.Internal, "warm pool returned an invalid lease")
+	}
+	// The guest is not handed out until its allowlist is in place.
+	if len(req.Egress) > 0 {
+		if err := w.Egress_(ctx, l.ID, req.Egress); err != nil {
+			log.Printf("warm egress for %s failed: %v", l.ID, err)
+			_ = w.Leaser.Release(context.WithoutCancel(ctx), l.Token)
+			return "", status.Error(codes.FailedPrecondition, "could not apply the egress allowlist to a warm guest (restored guests have no network); inspect the local API log")
+		}
 	}
 	w.mu.Lock()
 	if w.leases == nil {

@@ -14,13 +14,22 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	pb "vistara-node/pkg/api/runtimepb"
+	"vistara-node/pkg/network"
 )
 
 const maxBytes = 1 << 20
 
 // Backend runs every guest command through the owning microVM task.
+// CreateOptions describes the guest a client asked for.
+type CreateOptions struct {
+	Pool string
+	// Egress is the guest's own IPv4 TCP allowlist on top of the host one.
+	// Cloud metadata, loopback and host addresses stay unreachable.
+	Egress []network.EgressRule
+}
+
 type Backend interface {
-	Create(context.Context, string) (string, error)
+	Create(context.Context, CreateOptions) (string, error)
 	List(context.Context) ([]string, error)
 	Exec(context.Context, string, []string, []byte) (*pb.CommandResult, error)
 	Delete(context.Context, string) error
@@ -38,7 +47,14 @@ func (s *Service) Create(ctx context.Context, req *pb.CreateRequest) (*pb.VM, er
 	if pool != "" && pool != s.RestorePool && (s.WarmPool == "" || pool != s.WarmPool) {
 		return nil, status.Error(codes.PermissionDenied, "restore pool is not available")
 	}
-	id, err := s.Backend.Create(ctx, pool)
+	egress, err := network.ParseEgressList(req.GetEgress())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if len(egress) > 0 && pool != "" && pool == s.RestorePool {
+		return nil, status.Error(codes.FailedPrecondition, "restored guests have no network; egress needs a cold or boot-cold guest")
+	}
+	id, err := s.Backend.Create(ctx, CreateOptions{Pool: pool, Egress: egress})
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +66,7 @@ func (s *Service) CreateGroup(ctx context.Context, req *pb.GroupRequest) (*pb.VM
 		return nil, status.Error(codes.InvalidArgument, "count must be 1 through 5")
 	}
 	ids, err := group.Create(ctx, int(req.Count), func(ctx context.Context, _ int) (string, error) {
-		vm, err := s.Create(ctx, &pb.CreateRequest{RestorePool: req.RestorePool})
+		vm, err := s.Create(ctx, &pb.CreateRequest{RestorePool: req.RestorePool, Egress: req.Egress})
 		if err != nil {
 			return "", err
 		}

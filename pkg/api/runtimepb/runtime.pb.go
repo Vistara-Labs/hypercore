@@ -57,9 +57,11 @@ func (*Empty) Descriptor() ([]byte, []int) {
 	return file_pkg_api_proto_runtime_proto_rawDescGZIP(), []int{0}
 }
 
+// egress: per-guest IPv4 TCP allowlist, "address[/prefix]:port" entries.
 type CreateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RestorePool   string                 `protobuf:"bytes,1,opt,name=restore_pool,json=restorePool,proto3" json:"restore_pool,omitempty"`
+	Egress        []string               `protobuf:"bytes,2,rep,name=egress,proto3" json:"egress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -101,10 +103,18 @@ func (x *CreateRequest) GetRestorePool() string {
 	return ""
 }
 
+func (x *CreateRequest) GetEgress() []string {
+	if x != nil {
+		return x.Egress
+	}
+	return nil
+}
+
 type GroupRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Count         uint32                 `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
 	RestorePool   string                 `protobuf:"bytes,2,opt,name=restore_pool,json=restorePool,proto3" json:"restore_pool,omitempty"`
+	Egress        []string               `protobuf:"bytes,3,rep,name=egress,proto3" json:"egress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -151,6 +161,13 @@ func (x *GroupRequest) GetRestorePool() string {
 		return x.RestorePool
 	}
 	return ""
+}
+
+func (x *GroupRequest) GetEgress() []string {
+	if x != nil {
+		return x.Egress
+	}
+	return nil
 }
 
 type VM struct {
@@ -514,12 +531,14 @@ var File_pkg_api_proto_runtime_proto protoreflect.FileDescriptor
 const file_pkg_api_proto_runtime_proto_rawDesc = "" +
 	"\n" +
 	"\x1bpkg/api/proto/runtime.proto\x12\x14hypercore.runtime.v1\"\a\n" +
-	"\x05Empty\"2\n" +
+	"\x05Empty\"J\n" +
 	"\rCreateRequest\x12!\n" +
-	"\frestore_pool\x18\x01 \x01(\tR\vrestorePool\"G\n" +
+	"\frestore_pool\x18\x01 \x01(\tR\vrestorePool\x12\x16\n" +
+	"\x06egress\x18\x02 \x03(\tR\x06egress\"_\n" +
 	"\fGroupRequest\x12\x14\n" +
 	"\x05count\x18\x01 \x01(\rR\x05count\x12!\n" +
-	"\frestore_pool\x18\x02 \x01(\tR\vrestorePool\"\x14\n" +
+	"\frestore_pool\x18\x02 \x01(\tR\vrestorePool\x12\x16\n" +
+	"\x06egress\x18\x03 \x03(\tR\x06egress\"\x14\n" +
 	"\x02VM\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1a\n" +
 	"\x06VMList\x12\x10\n" +

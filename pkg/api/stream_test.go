@@ -132,7 +132,7 @@ func TestWarmBackendStreamsLeasedGuests(t *testing.T) {
 			_, err := io.WriteString(out, "ok")
 			return 0, nil, err
 		}}
-	id, err := w.Create(context.Background(), "warm")
+	id, err := w.Create(context.Background(), CreateOptions{Pool: "warm"})
 	if err != nil {
 		t.Fatal(err)
 	}
