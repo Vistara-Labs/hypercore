@@ -18,10 +18,10 @@ type groupFixture struct {
 	pools []string
 }
 
-func (b *groupFixture) Create(_ context.Context, pool string) (string, error) {
+func (b *groupFixture) Create(_ context.Context, req CreateOptions) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.pools = append(b.pools, pool)
+	b.pools = append(b.pools, req.Pool)
 	return uuid.NewString(), nil
 }
 func TestHTTPGroupUsesAuthenticatedTemplate(t *testing.T) {

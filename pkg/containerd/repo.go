@@ -54,6 +54,9 @@ type CreateContainerOpts struct {
 	Labels     map[string]string
 	CioCreator cio.Creator
 	Env        []string
+	// Egress is this guest's own IPv4 TCP allowlist, on top of the host one.
+	// It needs a networked guest; a networkless restore refuses it.
+	Egress []network.EgressRule
 }
 
 type Repo struct {
@@ -232,6 +235,10 @@ func allocatedGuestIP(result *current.Result, namespace string) (string, error) 
 const netnsOwnerLabel = "dev.vistara.hypercore.netns"
 const networklessRestoreLabel = "dev.vistara.hypercore.networkless-restore"
 
+// egressLinkLabel records the host veth a per-guest allowlist dispatches from,
+// so whichever process deletes the guest can remove the rules.
+const egressLinkLabel = "dev.hypercore.egress.link"
+
 func isNetworklessRestore(opts CreateContainerOpts) bool {
 	spec, ok := opts.Runtime.Options.(*models.MicroVMSpec)
 	return opts.Runtime.Name == "hypercore.example" && ok && spec != nil && spec.Provider == "firecracker" && spec.RestorePool != ""
@@ -300,6 +307,9 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 	namespaceCtx := namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
 
 	networkless := isNetworklessRestore(opts)
+	if len(opts.Egress) > 0 && (networkless || opts.Runtime.Name != "hypercore.example") {
+		return "", errors.New("a per-guest egress allowlist needs a networked microVM")
+	}
 	image, err := r.workloadImage(namespaceCtx, opts, networkless)
 	if err != nil {
 		return "", fmt.Errorf("failed to pull image %s: %w", opts.ImageRef, err)
@@ -404,6 +414,25 @@ func (r *Repo) CreateContainer(ctx context.Context, opts CreateContainerOpts) (_
 		}
 		if opts.Runtime.Name == "hypercore.example" {
 			if err := network.IsolateMicroVM(ctx, netNs.GetPath(), cniRuntimeConf.IfName); err != nil {
+				return "", err
+			}
+		}
+		if len(opts.Egress) > 0 {
+			link, err := network.HostUplink(netNs.GetPath(), cniRuntimeConf.IfName)
+			if err != nil {
+				return "", err
+			}
+			if err := network.ApplyVMEgress(ctx, containerID, link, opts.Egress); err != nil {
+				return "", err
+			}
+			defer func() {
+				if retErr != nil {
+					if err := network.RemoveVMEgress(context.Background(), containerID, link); err != nil {
+						retErr = multierror.Append(retErr, fmt.Errorf("rollback egress allowlist: %w", err))
+					}
+				}
+			}()
+			if _, err := container.SetLabels(namespaceCtx, map[string]string{egressLinkLabel: link}); err != nil {
 				return "", err
 			}
 		}
@@ -572,6 +601,13 @@ func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32,
 		return 0, fmt.Errorf("get task: %w", err)
 	}
 
+	if link := info.Labels[egressLinkLabel]; link != "" {
+		// Never block teardown on this: a leftover entry keyed by a gone veth
+		// is cleared when any new guest's veth takes that name.
+		if err := network.RemoveVMEgress(ctx, containerID, link); err != nil {
+			log.WithContext(ctx).Warnf("container %s: %v", containerID, err)
+		}
+	}
 	if spec.Linux != nil {
 		for _, entry := range spec.Linux.Namespaces {
 			if entry.Type == "network" && entry.Path != "" {
@@ -586,6 +622,46 @@ func (r *Repo) DeleteContainer(ctx context.Context, containerID string) (uint32,
 		return code, fmt.Errorf("delete container %s: %w", containerID, err)
 	}
 	return code, nil
+}
+
+// SetGuestEgress gives an already running guest, such as a leased warm guest,
+// its own egress allowlist. The guest's deleter removes it through the label.
+func (r *Repo) SetGuestEgress(ctx context.Context, containerID string, allow []network.EgressRule) error {
+	ctx = namespaces.WithNamespace(ctx, r.config.ContainerNamespace)
+	container, err := r.client.LoadContainer(ctx, containerID)
+	if err != nil {
+		return fmt.Errorf("load container %s: %w", containerID, err)
+	}
+	info, err := container.Info(ctx)
+	if err != nil {
+		return fmt.Errorf("read container metadata: %w", err)
+	}
+	if info.Runtime.Name != "hypercore.example" || info.Labels[networklessRestoreLabel] == "true" {
+		return errors.New("a per-guest egress allowlist needs a networked microVM")
+	}
+	spec, err := container.Spec(ctx)
+	if err != nil {
+		return fmt.Errorf("read container spec: %w", err)
+	}
+	path := ""
+	if spec.Linux != nil {
+		for _, entry := range spec.Linux.Namespaces {
+			if entry.Type == "network" {
+				path = entry.Path
+			}
+		}
+	}
+	if path == "" || path != info.Labels[netnsOwnerLabel] {
+		return errors.New("guest network namespace is not owned by hypercore")
+	}
+	link, err := network.HostUplink(path, "eth0")
+	if err != nil {
+		return err
+	}
+	if _, err := container.SetLabels(ctx, map[string]string{egressLinkLabel: link}); err != nil {
+		return err
+	}
+	return network.ApplyVMEgress(ctx, containerID, link, allow)
 }
 
 // GarbageCollectCNI cleans up orphaned CNI IP allocations that don't have running containers.
